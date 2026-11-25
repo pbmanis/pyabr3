@@ -9,6 +9,11 @@ from .dsp_circuit import DSPCircuit
 from .dsp_buffer import DSPBuffer
 from .dsp_error import DSPError
 
+# pyabr3: this is pyabr3's patched copy of TDTPy 0.10.4 (numpy 2 fixes; upstream is
+# unmaintained). pyabr3's self-check and build_windows.sh test for this flag to make
+# sure the patched copy, not a TDTPy from PyPI, is the one in use.
+PYABR3_PATCHED = True
+
 try:
     from importlib.metadata import version
     __version__ = version("TDTPy")

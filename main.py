@@ -4,6 +4,8 @@ Entry point for pyabr3, used by "uv run python main.py" and by the PyInstaller b
     python main.py              uses config/abrs.cfg on Windows, otherwise config/abrs_test.cfg
     python main.py test         uses config/abrs_test.cfg
     python main.py --smoke-test opens the windows, then exits (used to check a build)
+    python main.py --selfcheck  checks that every library routine used exists, then exits
+                                (no hardware needed; see src/selfcheck.py)
 """
 
 import os
@@ -30,6 +32,10 @@ def set_working_directory():
 
 def main():
     set_working_directory()
+    if "--selfcheck" in sys.argv[1:]:
+        from src import selfcheck
+
+        sys.exit(selfcheck.run())
     from pyqtgraph.Qt import QtCore, QtWidgets
 
     from src.pyabr3 import PyABR

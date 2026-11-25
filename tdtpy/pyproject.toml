@@ -29,7 +29,7 @@ dependencies = [
     "setuptools >=65",
     "importlib_metadata; python_version < '3.8'",
 ]
-version = "0.10.4"
+version = "0.10.4+pyabr3"
 
 [project.urls]
 homepage = "http://tdtpy.readthedocs.org"

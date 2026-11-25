@@ -665,15 +665,18 @@ class ComodulationMasking(Sound):
 
 class DynamicRipple(Sound):
     def __init__(self, **kwds):
+        # Bug: the code after this raise imported a "DMR" module that does not exist in
+        # pyabr3 or its dependencies (found by src/selfcheck.py). Fix: commented out
+        # until a dynamic ripple generator is added; generate() below needs self.dmr.
         raise NotImplementedError("DynamicRipple is not yet fully implemented")
-        for k in ['rate', 'duration']:
-            if k not in kwds:
-                raise TypeError("Missing required argument '%s'" % k)
-        # if kwds['pip_duration'] < kwds['ramp_duration'] * 2:
-        #     raise ValueError("pip_duration must be greater than (2 * ramp_duration).")
-        import DMR
-        self.dmr = DMR.DMR()
-        Sound.__init__(self, **kwds)
+        # for k in ['rate', 'duration']:
+        #     if k not in kwds:
+        #         raise TypeError("Missing required argument '%s'" % k)
+        # # if kwds['pip_duration'] < kwds['ramp_duration'] * 2:
+        # #     raise ValueError("pip_duration must be greater than (2 * ramp_duration).")
+        # import DMR
+        # self.dmr = DMR.DMR()
+        # Sound.__init__(self, **kwds)
     
     def generate(self):
         """

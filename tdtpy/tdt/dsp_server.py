@@ -79,7 +79,9 @@ def write(sock, mid, data):
 def read(sock):
     mid, protocol, message = _read(sock)
     if protocol == TYPE_NUMPY_DATA:
-        data = np.fromstring(message[3:], dtype=message[:3])
+        # pyabr3: np.fromstring (binary mode) is deprecated in numpy 2; frombuffer
+        # returns a read-only view, so copy to keep fromstring's behavior.
+        data = np.frombuffer(message[3:], dtype=message[:3]).copy()
     elif protocol == TYPE_PICKLE_DATA:
         data = pickle.loads(message)
     return mid, data
@@ -317,7 +319,9 @@ class RPcoXNET(_NET):
 
 
 def test_client():
-    from dsp_project import DSPProject
+    # pyabr3: was "from dsp_project import DSPProject" (Python 2 implicit relative
+    # import), which fails in Python 3. Found by src/selfcheck.py.
+    from .dsp_project import DSPProject
     project = DSPProject(address=('localhost', 13131))
     filename = ('e:/programs/development/src/neurobehavior/'
                 'components/positive-behavior-v2.rcx')

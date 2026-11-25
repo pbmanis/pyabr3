@@ -151,17 +151,20 @@ if opsys in ["nt", "Windows"]:
         print("\nAttempting import of tdtpy")
         import tdt
 
-        print("    tdtpy was imported ok.")
+        print(f"    tdtpy {tdt.__version__} was imported ok from {tdt.__file__}")
 
-    except:
+    except Exception as err:
+        # Bug: a bare "except:" replaced the real error with a generic message, so a
+        # failure on the rig (e.g. a numpy 2 incompatibility in tdtpy) could not be found.
+        # Fix: report the original exception and chain it.
         raise ImportError(
-            "Some required imports failed - check the system and the installation of the required packages"
-        )
+            f"Some required imports failed ({type(err).__name__}: {err}) - check the "
+            "system and the installation of the required packages"
+        ) from err
 
-# If we are not on Windows, we can use the system sound card for testing.
-
-if opsys in ["Darwin", "Linux"] or nidaq_available == False:
-    import pyaudio
+# The system sound card is used when the NI card is not available, and on Windows
+# when the configuration asks for "soundcard" (config/abrs_test.cfg); see find_hardware.
+import pyaudio
 
 
 #  RZ5D State flags when using Synapse
@@ -292,6 +295,13 @@ class PyStim:
             #  TODO: check for other sound card sample rates, and use the maximum rate
             # or a specified rate from the configuration file.
         elif opsys == "Windows":
+            # Bug: on a Windows computer with NI-DAQmx installed, a configuration asking
+            # for the sound card (config/abrs_test.cfg: ["soundcard"]) found no output
+            # hardware, so "python main.py test" failed ("No Valid OUTPUT hardware found").
+            # Fix: honor "soundcard" here; pyaudio is now always imported (top of file).
+            if any(h.lower() == "soundcard" for h in self.State.required_hardware):
+                self.setup_soundcard()
+                self.State.hardware.append("Soundcard")
             if "NIDAQ" in self.State.required_hardware:  #  and self.setup_nidaq():
                 self.State.hardware.append("NIDAQ")
                 # self.setup_nidaq()
@@ -336,8 +346,8 @@ class PyStim:
                 if self.setup_PA5(devnum=2):
                     self.State.hardware.append("PA5_2")
 
-            if "RZ5D" in self.State.required_hardware and self.setup_RZ5D():
-                self.State.hardware.append("RZ5D")
+            if "RZ5D" in self.State.required_hardware:
+                self.setup_RZ5D()  # raises NotImplementedError: RZ5D is not supported
         else:
             raise NotImplementedError("Unknown operating system: {opsys}")
 
@@ -378,9 +388,10 @@ class PyStim:
         """
         Reset the hardware to initial state
         """
-        if "RZ5D" in self.State.hardware:
-            if self.RZ5D is not None:
-                self.RZ5D.setModeStr("Idle")
+        # RZ5D/SynapseAPI support is disabled: see setup_RZ5D.
+        # if "RZ5D" in self.State.hardware:
+        #     if self.RZ5D is not None:
+        #         self.RZ5D.setModeStr("Idle")
         if "PA5" in self.State.hardware:
             if self.PA5 is not None:
                 self.PA5.SetAtten(120.0)
@@ -509,40 +520,43 @@ class PyStim:
         pass
 
     def setup_RZ5D(self):
-        """setup_RZ5D attach to the RZ5D through the SynapseAPI
+        """The RZ5D (through TDT's SynapseAPI) is not supported.
 
-        Returns
-        -------
-        _type_
-            _description_
-
-        Raises
-        ------
-        IOError
-            _description_
+        Bug: this called tdt.SynapseAPI(), which belongs to TDT's "tdt" package on PyPI,
+        not to tdtpy (also imported as "tdt"), so it always failed with AttributeError,
+        reported as "RZ5D not found". Both packages cannot be installed together.
+        Fix: the RZ5D code is commented out, kept in case the RZ5D is used later. The
+        RZ5D's DAC is too slow for the stimuli, which is why the NI card is used.
+        Also changed: the calls in find_hardware, reset_hardware and cleanup in this file.
         """
-        try:
-            self.RZ5D = tdt.SynapseAPI()
-            if self.RZ5D.getModeStr() != "Idle":
-                self.RZ5D.setModeStr("Idle")
-            return True
-        except:
-            raise IOError("pystim.setup_RZ5D: RZ5D requested, but not found")
+        raise NotImplementedError("pystim3: the RZ5D (SynapseAPI) is not supported")
 
-    def get_RZ5D_Params(self):
-        self.RZ5DParams = {}  # keep a local copy of the parameters
-        self.RZ5DParams["device_name"] = self.RZ5D.getGizmoNames()
-        self.RZ5DParams["device status"] = self.RZ5D.getModeStr()
-
-    def show_RZ5D(self):
-        print("Device Status: {0:d}".format(self.RZ5DParams["device_status"]))
-
-    def get_RZ5D_Mode(self):
-        return self.RZ5D.getModeStr()
-
-    def RZ5D_close(self):
-        if self.RZ5D.getModeStr() != "Idle":
-            self.RZ5D.setModeStr("Idle")
+    # RZ5D/SynapseAPI support, disabled (see setup_RZ5D). To restore, install TDT's
+    # SynapseAPI under a name that does not clash with tdtpy's "tdt".
+    #
+    # def setup_RZ5D(self):
+    #     try:
+    #         self.RZ5D = tdt.SynapseAPI()
+    #         if self.RZ5D.getModeStr() != "Idle":
+    #             self.RZ5D.setModeStr("Idle")
+    #         return True
+    #     except:
+    #         raise IOError("pystim.setup_RZ5D: RZ5D requested, but not found")
+    #
+    # def get_RZ5D_Params(self):
+    #     self.RZ5DParams = {}  # keep a local copy of the parameters
+    #     self.RZ5DParams["device_name"] = self.RZ5D.getGizmoNames()
+    #     self.RZ5DParams["device status"] = self.RZ5D.getModeStr()
+    #
+    # def show_RZ5D(self):
+    #     print("Device Status: {0:d}".format(self.RZ5DParams["device_status"]))
+    #
+    # def get_RZ5D_Mode(self):
+    #     return self.RZ5D.getModeStr()
+    #
+    # def RZ5D_close(self):
+    #     if self.RZ5D.getModeStr() != "Idle":
+    #         self.RZ5D.setModeStr("Idle")
 
     def cleanup_NIDAQ_RP21(self):
         self.stim_mutex.lock()
@@ -1042,15 +1056,18 @@ class PyStim:
 
         if "NIDAQ" in self.State.hardware:
             if self.State.NIDAQ_task is not None:
-                self.Stat.NIDAQ_task.register_done_event(None)
+                # Bug: "self.Stat" (typo) raised AttributeError here on the rig.
+                # Fix: self.State.
+                self.State.NIDAQ_task.register_done_event(None)
                 self.stop_nidaq(task_handle=self.State.NIDAQ_task)
 
         if "RP21" in self.State.hardware:
             self.RP21_circuit.stop()
             # self.RP21.Halt()
 
-        if "RZ5D" in self.State.hardware:
-            self.RZ5D_close()
+        # RZ5D/SynapseAPI support is disabled: see setup_RZ5D.
+        # if "RZ5D" in self.State.hardware:
+        #     self.RZ5D_close()
 
     # clip data to max value (+/-) to avoid problems with daqs
     def clip(self, data, maxval):

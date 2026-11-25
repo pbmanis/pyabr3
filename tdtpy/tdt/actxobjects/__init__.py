@@ -2,7 +2,8 @@ from .RPcoX import RPcoX
 from .ZBUSx import ZBUSx
 from .PA5x import PA5x
 
-'''
+# pyabr3: raw string, because "\P" below is an invalid escape (SyntaxWarning).
+r'''
 The files in this directory were generated using makepy.  If TDT ever updates
 their drivers with new methods and signatures, the files may need to be
 regenerated.  To replicate the process, open up a command window and type:

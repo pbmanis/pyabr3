@@ -73,7 +73,7 @@ def summarize(protocol: dict) -> dict:
             "abs_sum": float(np.sum(np.abs(sound))),
             "max": float(np.max(sound)),
             "min": float(np.min(sound)),
-            "attenuation": [float(a) for a in np.atleast_1d(entry["attenuation"])]
+            "attenuation": [float(a) for a in np.ravel(entry["attenuation"])]  # ravel: numpy 2.5 float() needs 0-d
             if "attenuation" in entry
             else None,
         }

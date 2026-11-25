@@ -1790,9 +1790,12 @@ def hide_figure_grid(fig: mpl.figure, grid: mpl.grid) -> None:
 def delete_figure_grid(fig: mpl.figure, grid: mpl.grid) -> None:
     """
     Remove the figure grid from the figure
-    """
 
-    mpl.delete(grid)
+    Bug: called mpl.delete(grid), but matplotlib.pyplot has no delete (AttributeError;
+    found by src/selfcheck.py). Fix: grid is the Axes from the grid function above, so
+    remove it from its figure with Axes.remove().
+    """
+    grid.remove()
 
 
 def figure_scaling(

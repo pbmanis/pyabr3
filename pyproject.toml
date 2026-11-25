@@ -17,7 +17,7 @@ dependencies = [
     "matplotlib>=3.10.1",
     "pandas",
     "seaborn",
-    "numpy<2.3.0",
+    "numpy>=2.0,<3",
     # "numba", 
     "openpyxl>=3.1.2",
     "psutil>=6.1.0",
@@ -70,6 +70,7 @@ testpaths = [
     "tests/test_binaural_gui.py",
     "tests/test_acquire_sweep.py",
     "tests/test_recording_length.py",
+    "tests/test_library_symbols.py",
     ]
 
 
