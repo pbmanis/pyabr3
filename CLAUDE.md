@@ -11,7 +11,7 @@ actively developed for a single lab's workflow.
 ## Package layout
 ```
 src/
-  tdt/   # Talking to Tucker-Davis hardware (A/D side of acquisition)
+  tdtpy/   # Talking to Tucker-Davis hardware (A/D side of acquisition)
   tests/ # some tests.
 config/  # configuration files
 calfiles/ # calibration files 
