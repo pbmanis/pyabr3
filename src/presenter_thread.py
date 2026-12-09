@@ -14,6 +14,7 @@ from src import sound as sound  # for waveform generation
 
 
 THREAD_PERIOD = 20  # thread period, in msec
+MAX_RETRIES = 3  # repeats of a trial when the sweep is not read properly
 
 MAX_CLICK = 105.1  # SPL for maximum click
 
@@ -50,6 +51,7 @@ class Presenter(QObject):  # (QtCore.QRunnable):
 
     signal_finished = pyqtSignal()  # protocol is ALL done
     signal_error = pyqtSignal(tuple)  # protocol has errored
+    signal_hardware_error = pyqtSignal(str)  # the circuit is not set up as needed: message
     signal_data_ready = pyqtSignal(
         np.ndarray, int, int
     )  #  returns 2 channels in the array, then the wave number and trial counter
@@ -81,6 +83,7 @@ class Presenter(QObject):  # (QtCore.QRunnable):
         self.parameters = parameters
         self.wave_counter = 0
         self.repetition_counter = 0
+        self.n_repeats = 0  # trials repeated because of a bad sweep, in this run
 
     @pyqtSlot()
     def run(self):
@@ -92,6 +95,9 @@ class Presenter(QObject):  # (QtCore.QRunnable):
         _finished signal and flag and return
 
         Calling the slot "setWaveforms" sets up and starts the acquisiton sequence.
+
+        Bug: after the last stimulus the loop went on to the "Running" branch, so Mode
+        alternated between Finished and Running. It now waits while finished.
 
         """
         self._running = True
@@ -107,6 +113,7 @@ class Presenter(QObject):  # (QtCore.QRunnable):
                 continue
             if self._finished:
                 self.signal_mode_status.emit("Finished")
+                continue
             if self._paused:
                 self.signal_mode_status.emit("Paused")
                 continue
@@ -115,15 +122,36 @@ class Presenter(QObject):  # (QtCore.QRunnable):
             # running
             if self._running and not self._paused:
                 self.signal_mode_status.emit("Running")
-                self.next_stimulus()
+                try:
+                    self.next_stimulus()
+                except pystim3.CircuitError as e:
+                    # a hardware setup problem: repeating the trial cannot fix it, so stop
+                    print(f"Presenter: circuit error: {e!s}")
+                    self._running = False
+                    self.signal_hardware_error.emit(str(e))
+                    continue
                 time.sleep(self.protocol["stimuli"]["stimulus_period"])
 
-    def retrieve_data(self):
+    def retrieve_data(self) -> bool:
+        """
+        Get the sweep from the hardware and send it to the main program.
+
+        Bug: empty or short sweeps were passed on to update_ABR, whose return value is
+        lost (queued signal), so they could not be repeated. A bad sweep (None from
+        pystim3.retrieveRP21_inputs) is now not emitted; we return False so the caller
+        can repeat the trial.
+
+        Return
+        ------
+            True if good data were emitted, False if the trial must be repeated.
+        """
         res = self.sound_class.retrieveRP21_inputs()
-        # print("presenter retrieve: ", res[0].shape)
+        if res is None:
+            print("Presenter: bad sweep from RP2.1, not sent")
+            return False
         self.chdata = np.array(res)
-        # self.ch2_data = np.array(res)
         self.signal_data_ready.emit(self.chdata, self.wave_counter, self.repetition_counter)
+        return True
 
     def next_stimulus(self):
         """
@@ -167,8 +195,35 @@ class Presenter(QObject):  # (QtCore.QRunnable):
             self.wavekeys[self.wave_counter][1],
             sec_key,
         )
-       
+        for attempt in range(MAX_RETRIES + 1):
+            if self._present_once():
+                return
+            where = f"wave {self.wave_counter:d}, rep {self.repetition_counter:d}"
+            if attempt < MAX_RETRIES:
+                self.n_repeats += 1
+                print(
+                    f"Presenter: {where}: bad sweep (attempt {attempt + 1:d} of "
+                    f"{MAX_RETRIES + 1:d}); REPEATING THE TRIAL "
+                    f"({self.n_repeats:d} repeat(s) so far in this run)"
+                )
+            else:
+                print(f"Presenter: {where}: bad sweep (attempt {attempt + 1:d} of {MAX_RETRIES + 1:d})")
+        print("Presenter: too many bad sweeps; TRIAL SKIPPED")
+        self.signal_mode_status.emit("Trial skipped: no data from RP2.1")
 
+    def _present_once(self) -> bool:
+        """
+        Present the current stimulus once and retrieve the response.
+
+        Bug: a sweep that was not read properly was still counted as a trial, so
+        fewer good trials were acquired than specified. next_stimulus now repeats the
+        presentation (up to MAX_RETRIES) until this returns True, and the data are
+        only emitted for good sweeps (see retrieve_data, and pystim3._acquire_sweep).
+
+        Return
+        ------
+            True if good data were acquired and emitted, False if the trial must be repeated.
+        """
         if self.wavetype in ["click", "tonepip"]:
             """
             present clicks and tone pips. Here, we use multiple waveforms in the array
@@ -181,16 +236,26 @@ class Presenter(QObject):  # (QtCore.QRunnable):
                 self.signal_finished.emit()
                 self._finished = True
                 self._running = False
-                return
-            wave = self.wave_matrix[self.wavekeys[self.wave_counter]]["sound"]
-            attn = self.wave_matrix[self.wavekeys[self.wave_counter]]["attenuation"][0]
+                return True
+            entry = self.wave_matrix[self.wavekeys[self.wave_counter]]
+            wave = entry["sound"]
+            attn = entry["attenuation"][0]
 
-            self.sound_class.play_sound(
-                wave,
-                wave,
-                attns=[attn, attn],  # set both attenuators
-            )
-            self.retrieve_data()
+            if "sound_right" in entry:  # the binaural modes
+                # left wave and attenuation on ao0/PA5, right wave and attenuation on ao1/PA5_2
+                self.sound_class.play_sound(
+                    wave,
+                    entry["sound_right"],
+                    attns=entry["attenuation"],
+                    two_channel=True,
+                )
+            else:
+                self.sound_class.play_sound(
+                    wave,
+                    wave,
+                    attns=[attn, attn],  # set both attenuators
+                )
+            return self.retrieve_data()
 
         else:  # all other stimuli.
             """
@@ -211,9 +276,7 @@ class Presenter(QObject):  # (QtCore.QRunnable):
             self.sound_class.play_sound(
                 wave, wave,attns=[attn, attn]
             )
-            self.retrieve_data()
-
-        return
+            return self.retrieve_data()
 
     @pyqtSlot()
     def setWaveforms(self, wave: dict, protocol: dict, sound_presentation_class: object):
@@ -234,12 +297,14 @@ class Presenter(QObject):  # (QtCore.QRunnable):
         """
         # get the data we need and trigger the stimulus/acquisition.
         self._running = False
+        self._finished = False  # the run loop is reused between acquisitions
         self.sound_class = sound_presentation_class
         self.wave_matrix = wave
         self.protocol = protocol
         self.wavekeys = list(self.wave_matrix.keys())
         self.wave_counter = 0  # reset counter of the waveforms
         self.repetition_counter = 0
+        self.n_repeats = 0
         self.wavetype = self.wavekeys[0][0]  # get the first key of the first waveform.
         self.n_waves = len(self.wavekeys)
         self.n_repetitions = self.protocol["stimuli"]["nreps"]

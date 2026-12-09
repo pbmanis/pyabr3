@@ -49,6 +49,13 @@ from scipy import fftpack as spFFT
 
 debugFlag = False
 
+FILTER_WN_NOTE = """
+Bug: the filter functions passed the cutoff to scipy.signal.butter/bessel as a
+one-element list ([wn]). With numpy >= 2.5, scipy's float(wn) on that 1-d array
+raises "TypeError: only 0-dimensional arrays can be converted to Python scalars".
+Fix: pass wn as a scalar.
+"""
+
 
 class ScriptError(Exception):
     pass
@@ -169,7 +176,7 @@ class Utility:
         NPole: int = 8,
         bidir: bool = False,
     ) -> np.ndarray:
-        wn = [LPF / (samplefreq / 2.0)]
+        wn = LPF / (samplefreq / 2.0)  # scalar: see FILTER_WN_NOTE
         b, a = scipy.signal.butter(NPole, wn, btype="low", output="ba")
         zi = scipy.signal.lfilter_zi(b, a)
         if bidir:
@@ -189,7 +196,7 @@ class Utility:
     ) -> np.ndarray:
         flpf = float(HPF)
         sf = float(samplefreq)
-        wn = [flpf / (sf / 2.0)]
+        wn = flpf / (sf / 2.0)  # scalar: see FILTER_WN_NOTE
         b, a = scipy.signal.butter(NPole, wn, btype="high", output="ba")
         # zi = scipy.signal.lfilter_zi(b, a)
         if bidir:
@@ -209,7 +216,7 @@ class Utility:
     ) -> np.ndarray:
         fhpf = float(HPF)
         sf = float(samplefreq)
-        wn = [fhpf / (sf / 2.0)]
+        wn = fhpf / (sf / 2.0)  # scalar: see FILTER_WN_NOTE
         b, a = scipy.signal.bessel(NPole, wn, btype="high", output="ba")
         # zi = scipy.signal.lfilter_zi(b, a)
         if bidir:
@@ -245,7 +252,7 @@ class Utility:
         """
         if self.debugFlag:
             print(f"sfreq: {samplefreq:f}  LPF: {LPF:f}")
-        wn = [LPF / (samplefreq / 2.0)]
+        wn = LPF / (samplefreq / 2.0)  # scalar: see FILTER_WN_NOTE
         filter_b, filter_a = scipy.signal.bessel(NPole, wn, btype="low", output="ba")
         reduction = 1
         if reduce:

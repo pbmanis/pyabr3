@@ -1,0 +1,270 @@
+pyabr3: record of the Claude Code session of 2026-11-09
+=======================================================
+
+Goal: port the MATLAB calibration program (ABR4 calibrations.m, no-globals branch) to
+Python with its own GUI and mock-hardware tests, hook it into pyabr3, then add packaging
+and viewers for calibration and ABR data.
+
+STATUS
+------
+- 119 tests pass, on mock hardware and generated or stored data.
+- The macOS app builds and opens its windows (tested without a display).
+- NOT yet done: nothing has run on the rig, the Windows build has not been run, and the
+  calibration output has not been compared with MATLAB on the same recordings.
+
+
+FILES ADDED
+-----------
+src/calibration/
+  calc.py             Calculations ported from soundfuncs.m, tonepip.m, cosinor.m
+  engine.py           Speaker, microphone and noise floor procedures; writes .cal files
+  hardware.py         Interface, PyStim (NI/RP2.1/PA5) adapter, mock hardware
+  calibration_gui.py  Calibration window (parametertree, PyQtGraph)
+  cal_chooser.py      Dialog for choosing a calibration file
+  cal_display.py      Calibration tab: raw calibration and 75 dB check
+src/viewer/
+  abr_files.py        Reads .p, .pkl and MATLAB text data; calculates averages
+  data_viewer.py      Data viewer window
+tests/test_calibration.py, tests/test_viewer.py
+icons/                make_icons.py, pyabr3.png, pyabr3.ico, pyabr3.icns
+build_macos.sh, build_windows.sh
+claude_edits.txt      This file
+
+Generated when building (not source): dist/macos/, build/macos/, PyABR3.spec
+
+
+FILES CHANGED
+-------------
+src/pyabr3.py
+  - Calibrate button opens the calibration window (simulated hardware if there is no RP2.1).
+  - Calibration tab added beside Recording and Preview.
+  - Read Cal File opens the chooser; the chosen file is used for stimuli and saved data.
+    A file that cannot be read gives a message and the current calibration is kept.
+  - Load Data File opens the data viewer.
+  - Save Visible removed.
+  - With the test configuration, falls back to calfiles/frequency_MF1.cal if the rig's
+    file is absent.
+src/build_parametertree.py   Calibrate button added, Save Visible removed.
+src/wave_generator.py        Removed "return self" from __init__ (see Bugs).
+src/__init__.py              __version__ = "0.4.1" (now the only place the version is set).
+main.py                      Replaced the placeholder with the program entry point.
+pyproject.toml               See UV below.
+uv.lock                      Regenerated.
+
+Not modified: config/, calfiles/, nidaq/, protocols/. No git commands were run by Claude
+and no files were deleted.
+
+
+BUGS FIXED
+----------
+- WaveGenerator.__init__ returned a value, so pyabr3 could not start (TypeError).
+- command_dispatcher was connected twice (__init__ and buildGUI), so each button press
+  ran its action twice, including acquire. It is now connected once.
+  CHECK ON THE RIG: Start Acquisition now calls acquire once per press.
+- Read Cal File updated self.caldata but not the wave generator.
+- Load Data File read only .pkl files and displayed nothing (update_plots is empty).
+
+
+CALIBRATION PROGRAM
+-------------------
+Ported from the no-globals branch (0.5 s tones, 0.75 s records, 25-75% measurement window,
+40 and 20 kHz notch filters, 1/5 octave bands, steepness 0.9, maxdB from the bandpass level,
+noise floor mode). The GUI prompts for the manual settings before each run.
+
+Output files, in the folder of "calfile" in the configuration:
+  frequency_<speaker>.cal, microphone_<mic>.cal, chk75db_<speaker>.cal
+  calibration_history/<name>_<dd-Mon-yyyy_HH-MM-SS>.cal
+  Noise_Measure_<yyyy.mm.dd_HH.MM.SS>.csv
+Differences from MATLAB: history names include the time, so a second calibration on the
+same day does not replace the first, and DateTime is stored as text.
+
+Added safeguards: a speaker run is refused if the preamp gain differs from the microphone
+calibration file; a warning is logged for frequencies inside a notch filter.
+
+Checked against stored MATLAB files: the SPL and microphone sensitivity formulas reproduce
+the saved values to within 1e-9, and the file fields match in name and order.
+
+
+VIEWERS
+-------
+Calibration tab: raw calibration (max SPL, cosinor, bandpass) and the 75 dB check, both with
+the noise floor. The check shown is the first one made after the calibration on the same
+day. Times come from the MAT-file header, not the file system, because file system times
+change when files are moved. Of the 24 calibrations in abr_data/calibration_history, 21
+find a check. Two have a check made just before the calibration; by decision these are not
+shown.
+
+Data viewer:
+  .p    Opening one trial loads the whole recording. Stacked averages by level, single
+        trial view, and Display radio buttons: Average only, Average with SD, Average with
+        individual traces (at most 100 drawn per level; the SD uses all trials).
+        Averages match analyze_abr on real click, tone and interleaved data (1e-15 uV).
+  .pkl  Threshold summaries (all_tone_map_data.pkl), or any numeric arrays.
+  .txt  MATLAB runs. Any file of a run loads it, with a list of the runs in that folder.
+        Matches ABRPlotting ABR_Reader.read_dataset on real runs (3e-6 uV).
+This viewer is for on-line inspection. Full analysis is done with other code.
+
+
+UV AND PACKAGING
+----------------
+pyproject.toml: Python pinned to 3.13; version read from src/__init__.py; tdtpy (Windows
+only) and lmfit added; nose removed; pylibrary URL corrected; "build" dependency group with
+PyInstaller; pytest options set so that "uv run pytest" works.
+Updating the local environment: uv sync --group build
+Run: python main.py   Calibration only: python -m src.calibration.calibration_gui [--mock]
+Data viewer only: python -m src.viewer.data_viewer [file]
+Build: ./build_macos.sh, or ./build_windows.sh in Git Bash on Windows.
+Icons: "PyABR3" in white on Carolina Blue (#4B9CD3) with a black ABR waveform behind it.
+
+
+DECISIONS
+---------
+- 104 dB calibrator: fix after MATLAB validation (see Open Items).
+- All speakers kept. MF1-family speakers use 20 dB attenuation, as in no-globals abr4.m.
+- Calibrations are not reloaded automatically; use Read Cal File.
+- MATLAB-era recordings: the text files are the data of record. Assume 100 kHz for recent
+  data (it may have been 50 kHz several years ago).
+- Calibration files in the older formats (11 files in abr_data/calibrations_pre-2018918)
+  give a "could not read" message.
+
+
+OPEN ITEMS
+----------
+1. Compare with MATLAB on the rig. The bandpass filter is the one calculation that could
+   not be transcribed exactly (rebuilt from MATLAB's documented behaviour), and the noise
+   floor is the value most likely to differ.
+2. After that, fix compute_spl: levels read 10 dB high after a 104 dB microphone
+   calibration. All 48 stored microphone files used 94 dB, so existing data is unaffected.
+   test_104_db_calibrator_offset_is_preserved_from_matlab must be updated with the fix.
+3. Test on the rig: the RP2.1 calls (only tested against fakes), and running them from a
+   worker thread.
+4. Run and test the Windows build. Saved data goes to abr_data/ beside the program, because
+   pyabr3 ignores "datapath" when writing. abrs_v2.rcx is hard coded to
+   c:\users\experimenters\desktop\pyabr\tdt.
+5. ABRPlotting/ABR_Datasets.py sets 50 kHz for the Reggie datasets, which include 2023 and
+   2024 recordings. Those should be 100 kHz under the assumption above.
+6. pyabr3.egg-info in the repository still says version 0.1.0 and can be removed by hand.
+
+
+=======================================================
+Second session of 2026-11-09: documentation and acquisition fixes
+=======================================================
+
+Goal: Sphinx API documentation, a draft LaTeX user manual, then fixes to the problems in
+acquisition found while writing the manual.
+
+STATUS
+------
+- 119 tests pass. Each change below was also exercised by driving the real PyABR program
+  with a fake sound device (scripts kept outside the repository).
+- NOT yet done: nothing has run on the rig.
+- This supersedes Open Item 4 above on "datapath": it is now used when writing.
+
+
+FILES ADDED
+-----------
+doc/                  Sphinx: conf.py, Makefile, index.rst, api/*.rst
+                      Build: make -C doc html    Output: doc/build/html/index.html
+doc_tex/              Manual: pyabr3_manual.tex, chapters/01-06, figures/, figures_needed.md,
+                      Makefile. Build: make -C doc_tex    Output: doc_tex/build/pyabr3_manual.pdf
+                      10 figures are still placeholders; a file with the listed name in
+                      doc_tex/figures/ replaces the box, with no .tex edit.
+
+
+FILES CHANGED
+-------------
+src/pyabr3.py
+  - Subject ID required for Start Acquisition; new get_subject_id.
+  - Each recording saved to its own serial-numbered directory; new next_run_directory.
+  - Data Path choice; new get_data_paths.
+  - Presentation loop started only if none is running.
+  - Start and Test refused during a run; new acquisition_in_progress.
+  - On-line average reset by clear_average.
+  - Parameters panel shows the protocol's values at startup.
+  - Unreachable levels reported by message before anything is presented.
+  - On-line plots in msec and uV at the electrodes; ONLINE_UV_PER_VOLT added.
+  - Freq (kHz) shown in kHz; Status case removed from command_dispatcher.
+src/presenter_thread.py      setWaveforms clears _finished, because the loop is reused.
+                             run waits while finished, so Mode stays at Finished.
+src/build_parametertree.py   Data Path list added; Parameters read-only, limits removed.
+src/wave_generator.py        One interleaved waveform entry; UnreachableLevelError and
+                             check_tone_levels; click level check.
+pyproject.toml               "docs" dependency group (sphinx, sphinx-rtd-theme).
+uv.lock                      Regenerated. This also moved requests from 2.32.4 to 2.34.2.
+
+Not modified: config/, calfiles/, nidaq/, protocols/. No git commands were run by Claude
+and no files were deleted.
+
+
+BUGS FIXED
+----------
+- Every saved file stored the Subject ID as "testing". Start Acquisition now requires an
+  ID (and refuses \ / : * ? " < > |, since it is part of a directory name). Test
+  Acquisition saves nothing and needs no ID.
+- A repeat of a stimulus type on one day overwrote the first, unless the files had been
+  moved; datapath was ignored. Files now go to
+    <datapath>/<date>-<Subject ID>_<serial>/<protocol>/
+  with the serial from 000, as in acq4. Different protocols on one subject share _000; a
+  repeat of a protocol goes to _001. File names are unchanged.
+- Each acquisition started another Presenter.run loop. The extra loop died on the "NIDAQ
+  task has not been released" check, skipping a repetition. A loop now starts only if none
+  is running, so a loop that died on an error is replaced by the next acquisition.
+- interleaved_plateau stored one waveform entry per level, so it ran nreps sweeps per level
+  (4608 instead of 512 for interleaved_plateau), and it played the entry without the final
+  scaling. Levels were low by the smallest attenuation (about 2.9 dB for
+  interleaved_plateau and 43 dB for interleaved_plateau_low, with frequency_MF1.cal).
+- The on-line average was not reset between click or tone stimuli; only the plot was
+  cleared. It now restarts at each stimulus. Interleaved protocols average all sweeps.
+- The Parameters panel accepted edits and discarded them, and its limits clamped the
+  displayed values. It is now read-only and shows the true values.
+- Tone pips above the calibrated maximum were sent with negative attenuation and no warning.
+  Tone pips, interleaved protocols and clicks are now all checked when Start or Test is
+  pressed, and a message lists every level that cannot be reached.
+- The on-line plots were labeled msec and uV but drawn in s and V at the amplifier output.
+  They are now drawn in msec and uV at the electrodes (gain 10,000), and the stimulus plot
+  in msec. Saved data remain in volts at the amplifier output.
+- Mode alternated between Finished and Running after a protocol ended. It now stays at
+  Finished until the next acquisition, and Stop is not needed after a protocol ends.
+- Freq (kHz) in the Status group showed Hz. It now shows kHz.
+- Each level and frequency shown in the Status group was copied into the protocol's
+  default_spl and default_frequency. The Status group no longer alters the protocol. Files
+  saved earlier may hold the last displayed values in those two fields. The stimuli were
+  not affected, since the defaults are used only when a protocol has no lists.
+
+
+ADDED
+-----
+- Data Path list in the panel, from "datapaths" in the configuration. With more than one
+  name, Start Acquisition requires a choice. A single "datapath" entry still works.
+    datapaths:
+        Reggie: "d:\\data\\reggie\\abr_data"
+        Paul_projectA: "c:\\users\\experimenters\\desktop\\pyabr\\abr_data"
+- Start and Test are refused while a protocol is running or paused.
+
+
+DECISIONS
+---------
+- nreps is the sweep count for the whole protocol for interleaved_plateau, and per level
+  for clicks and for basic tone presentations.
+- Protocols are used as saved. Changes are saved as a new protocol.
+- interleaved_ramp and interleaved_random stay disabled and may be re-enabled later.
+- Amplifier gain is 10,000. It cannot be read from the amplifier, so it is an entered value.
+- RP2.1 In1 takes the ABR and In2 the microphone.
+- The RZ5D is not used here: it cannot produce the output frequency for tones above 90 kHz.
+
+
+OPEN ITEMS
+----------
+1. Check the interleaved sound levels with the microphone before the next animal. They
+   have changed (see Bugs Fixed).
+2. Add "datapaths" to config/abrs.cfg and config/abrs_test.cfg (by hand, or ask Claude).
+3. Set nreps to 512 in protocols/interleaved_plateau_low.cfg. It is 5, probably saved
+   while testing.
+4. Propagate the protocol folder names to the analysis code. read_abr.py looks for exact
+   names such as "Click", so "clickIO" is not found. Codify the folder layout.
+5. December 2024 interleaved recordings (p572, p573) have 4 or 9 stored waveform sets, like
+   the bug above. If the first set was played, they were about 2.9 dB below the requested
+   levels. This could not be confirmed, because the code of that date was not examined.
+6. RP2.1 output carrying the trigger: to be taken from the old documentation.
+7. Sphinx reported 37 docstring formatting warnings in existing source on the last full
+   build, and about 321 of 572 functions and classes have no docstring.
