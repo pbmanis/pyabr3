@@ -1,0 +1,381 @@
+"""Tests for reading pyabr3 series (pyabr3.readers.pyabr3_series) and the protocol list
+parser that replaced eval() (pyabr3.readers.pyabr3_files.parse_protocol_list).
+
+The synthetic .p files hold constant traces, so the expected averages are exact; the
+real-data tests use example subjects on the lab's data volume, and are skipped when it is
+not mounted.
+"""
+
+import pickle
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from pyabr3.readers import (
+    find_runs,
+    merge_series,
+    parse_protocol_list,
+    read_high_series,
+    read_pyabr3_series,
+)
+
+DATA = Path("/Volumes/Pegasus_004/ManisLab_Data3/abr_data/Reggie_CBA_Age")
+FS = 1e5
+PERIOD = 0.002  # s, one response
+NPTS = int(PERIOD * FS)
+SUBJECT_DATA = {"Subject ID": "N999", "Age": "P30D", "Sex": "F", "Strain": "CBA", "Weight": "", "Genotype": "WT"}
+
+# code that marks sys.modules if it is ever run
+CODE = "__import__('sys').modules.setdefault('ran_protocol_code', 1)"
+
+
+def _write_p(path: Path, data: np.ndarray, stimuli: dict) -> None:
+    stimuli = {"delay": 1e-3, "interval": PERIOD, "stimulus_period": PERIOD} | stimuli
+    d = {
+        "calibration": None,
+        "record_frequency": FS,
+        "data": np.asarray(data, dtype=float),
+        "protocol": {"stimuli": stimuli, "recording": {}, "protocol": {}},
+        "subject_data": SUBJECT_DATA,
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as fh:
+        pickle.dump(d, fh)
+
+
+def _click_run(folder: Path, dblist, nreps: int = 2, nstim: int = 3) -> None:
+    """One click run: series index i is level dblist[i]; rep r holds db + (r - 1.5) * 2."""
+    stimuli = {"dblist": dblist, "freqlist": [], "nreps": nreps, "nstim": nstim}
+    for i, db in enumerate(parse_protocol_list(dblist)):
+        for rep in range(1, nreps + 1):
+            trace = np.full(NPTS * nstim + 50, db + (rep - 1.5) * 2.0)
+            _write_p(folder / f"2024-11-13_click_{i:03d}_{rep:03d}.p", trace, stimuli)
+
+
+def _interleaved_run(folder: Path, index: int, reps, nreps: int = 3, dblist="np.linspace(20.0, 40.0, 2)",
+                     freqlist="[1000., 2000.]", offset: float = 0.0) -> None:
+    """One interleaved run: response k (levels outermost) holds db + freq / 1e4 + offset + rep."""
+    stimuli = {"dblist": dblist, "freqlist": freqlist, "nreps": nreps, "nstim": 1}
+    pairs = [(db, fr) for db in (20.0, 40.0) for fr in (1000.0, 2000.0)]
+    for rep in reps:
+        trace = np.concatenate([np.full(NPTS, db + fr / 1e4 + offset + rep) for db, fr in pairs] + [np.zeros(50)])
+        _write_p(folder / f"2025-03-19_interleaved_plateau_{index:03d}_{rep:03d}.p", trace, stimuli)
+
+
+# parse_protocol_list
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("np.linspace(10.0, 90.0, 9)", [10.0, 20.0, 30.0, 40.0, 50.0, 60.0, 70.0, 80.0, 90.0]),
+        ("np.arange(0, 10, 2.5)", [0.0, 2.5, 5.0, 7.5]),
+        ("np.arange(3)", [0.0, 1.0, 2.0]),
+        ("[2000., 4000.0, 8000.0, 12000.0, 16000.00, 32000, 48000]", [2000, 4000, 8000, 12000, 16000, 32000, 48000]),
+        (" (1, 2) ", [1.0, 2.0]),
+        ("[]", []),
+        ([90, 70.0], [90.0, 70.0]),
+        (np.array([1, 2]), [1.0, 2.0]),
+    ],
+)
+def test_parse_protocol_list_accepts_lists_and_numpy_ranges(value, expected):
+    assert parse_protocol_list(value) == expected
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        CODE,
+        f"[{CODE}]",
+        f"np.linspace(1, 2, {CODE})",
+        f"np.arange({CODE})",
+        "np.zeros(3)",
+        "numpy.linspace(1, 2, 3)",
+        "os.system('ls')",
+        "np.linspace(1.0, 2.0, num=3)",
+        "np.linspace(1, 2, True)",
+        "np.arange(0, 1e9)",
+        "np.linspace(1, 2, 1000000)",
+        "5",
+        "'abc'",
+        "{'a': 1}",
+        "[1, 'a']",
+        "[[1, 2]]",
+    ],
+)
+def test_parse_protocol_list_refuses_anything_else(value):
+    with pytest.raises(ValueError):
+        parse_protocol_list(value)
+    assert "ran_protocol_code" not in sys.modules
+
+
+def test_average_across_traces_does_not_run_protocol_code(tmp_path):
+    folder = tmp_path / "Interleaved_plateau"
+    _interleaved_run(folder, 0, [1, 2], freqlist=f"[{CODE}]")
+
+    with pytest.raises(ValueError):
+        read_pyabr3_series(folder, "2025-03-19", 0)
+    assert "ran_protocol_code" not in sys.modules
+
+
+# read_pyabr3_series
+
+
+def test_click_series_levels_ascending_and_reps_averaged(tmp_path):
+    folder = tmp_path / "Click"
+    _click_run(folder, [90.0, 70.0, 50.0, 30.0])
+
+    waves, tb, metadata = read_pyabr3_series(folder, "2024-11-13")
+
+    assert waves.shape == (4, 1, NPTS)
+    # each level's trace was the level in dB; the two reps average to it
+    assert np.array_equal(waves[:, 0, :], np.repeat([[30.0], [50.0], [70.0], [90.0]], NPTS, axis=1))
+    assert metadata["levels"] == [30.0, 50.0, 70.0, 90.0]
+    assert metadata["frequencies"] == []
+    assert metadata["stimulus"] == "click"
+    assert metadata["sample_rate"] == 1e5
+    assert metadata["record_frequency"] == FS
+    assert metadata["subject_data"] == SUBJECT_DATA
+    assert len(tb) == NPTS
+    assert tb[1] - tb[0] == pytest.approx(1e-5)
+
+
+def test_click_series_missing_first_rep(tmp_path):
+    # bug: average_within_traces failed when repetition 1 of a level was missing
+    folder = tmp_path / "Click"
+    _click_run(folder, [30.0, 50.0], nreps=3)
+    (folder / "2024-11-13_click_000_001.p").unlink()  # level 30: reps 2 and 3 remain
+
+    waves, _, _ = read_pyabr3_series(folder, "2024-11-13")
+
+    assert np.allclose(waves[0, 0], 30.0 + (2.5 - 1.5) * 2.0)
+    assert np.allclose(waves[1, 0], 50.0 + (2.0 - 1.5) * 2.0)
+
+
+def test_click_series_with_a_level_missing_every_rep(tmp_path):
+    folder = tmp_path / "Click"
+    _click_run(folder, [30.0, 50.0])
+    for f in folder.glob("2024-11-13_click_001_*.p"):
+        f.unlink()
+
+    with pytest.raises(FileNotFoundError):
+        read_pyabr3_series(folder, "2024-11-13")
+
+
+def test_interleaved_series_shape_order_and_index(tmp_path):
+    folder = tmp_path / "Interleaved_plateau"
+    _interleaved_run(folder, 0, [2, 3])  # rep 1 missing, as in N019 series 000
+    _interleaved_run(folder, 1, [1, 2, 3], offset=1000.0)
+
+    for index, offset, mean_rep in ((0, 0.0, 2.5), (1, 1000.0, 2.0)):
+        waves, _, metadata = read_pyabr3_series(folder, "2025-03-19", index)
+
+        assert waves.shape == (2, 2, NPTS)
+        assert metadata["levels"] == [20.0, 40.0]
+        assert metadata["frequencies"] == [1000.0, 2000.0]
+        assert metadata["series_index"] == index
+        for i, db in enumerate((20.0, 40.0)):
+            for j, fr in enumerate((1000.0, 2000.0)):
+                # the resampling blends the samples next to each response boundary
+                assert np.allclose(waves[i, j, 5:-5], db + fr / 1e4 + offset + mean_rep)
+
+
+def test_series_from_a_find_runs_record(tmp_path):
+    subject = tmp_path / "CBA_F_N999_p30_NT"
+    _click_run(subject / "Click", [30.0, 50.0])
+    _interleaved_run(subject / "Interleaved_plateau", 0, [1, 2])
+
+    shapes = [read_pyabr3_series(r.folder, r.date, r.series_index)[0].shape for r in find_runs(subject)]
+
+    assert shapes == [(2, 1, NPTS), (2, 2, NPTS)]
+
+
+def test_series_index_must_fit_the_stimulus(tmp_path):
+    _click_run(tmp_path / "Click", [30.0])
+    _interleaved_run(tmp_path / "Interleaved_plateau", 0, [1])
+
+    with pytest.raises(ValueError):
+        read_pyabr3_series(tmp_path / "Click", "2024-11-13", 0)
+    with pytest.raises(ValueError):
+        read_pyabr3_series(tmp_path / "Interleaved_plateau", "2025-03-19")
+    with pytest.raises(FileNotFoundError):
+        read_pyabr3_series(tmp_path / "Interleaved_plateau", "2025-03-19", 4)
+    with pytest.raises(FileNotFoundError):
+        read_pyabr3_series(tmp_path / "Click", "2020-01-01")
+
+
+@pytest.mark.skipif(not DATA.is_dir(), reason="the ABR data volume is not mounted")
+@pytest.mark.parametrize(
+    "folder, date, index, shape, levels",
+    [
+        ("CBA_F_N003_p27_NT/Click", "2024-11-13", None, (4, 1, 2500), [30.0, 50.0, 70.0, 90.0]),
+        ("CBA_F_N019_p269_NT/Interleaved_plateau", "2025-03-19", 0, (9, 7, 1500), list(np.linspace(10.0, 90.0, 9))),
+        ("CBA_M_N017_p572_NT/Interleaved_plateau_High", "2024-12-10", 0, (4, 7, 1000), [60.0, 70.0, 80.0, 90.0]),
+    ],
+)
+def test_example_series_on_the_data_volume(folder, date, index, shape, levels):
+    waves, tb, metadata = read_pyabr3_series(DATA / folder, date, index)
+
+    assert waves.shape == shape
+    assert metadata["levels"] == levels
+    assert metadata["sample_rate"] == 1e5
+    assert len(tb) == shape[2]
+    assert np.all(np.isfinite(waves))
+
+
+# merging interleaved plateau runs with their Interleaved_plateau_High runs
+
+
+def _ip_series(folder: Path, index: int, reps, levels, value, period: float = PERIOD, date="2025-03-19") -> None:
+    """An interleaved run with frequencies 1000 and 2000 Hz; every response at a level holds value(db)."""
+    freqs = [1000.0, 2000.0]
+    npts = int(period * FS)
+    stimuli = {"dblist": str(list(levels)), "freqlist": str(freqs), "nreps": max(reps), "nstim": 1,
+               "stimulus_period": period}
+    trace = np.concatenate([np.full(npts, value(db)) for db in levels for _ in freqs] + [np.zeros(50)])
+    for rep in reps:
+        _write_p(folder / f"{date}_interleaved_plateau_{index:03d}_{rep:03d}.p", trace, stimuli)
+
+
+def test_reps_found_per_level(tmp_path):
+    _click_run(tmp_path / "Click", [30.0, 50.0], nreps=3)
+    (tmp_path / "Click" / "2024-11-13_click_001_002.p").unlink()  # level 50: 2 of 3
+    _ip_series(tmp_path / "Interleaved_plateau", 0, [1, 2, 4], [20.0, 40.0], float)
+
+    assert read_pyabr3_series(tmp_path / "Click", "2024-11-13")[2]["reps_found"] == [3, 2]
+    assert read_pyabr3_series(tmp_path / "Interleaved_plateau", "2025-03-19", 0)[2]["reps_found"] == [3, 3]
+
+
+def test_read_high_series_averages_all_high_series_weighted_by_reps(tmp_path):
+    subject = tmp_path / "CBA_M_N999_p30_NT"
+    _ip_series(subject / "Interleaved_plateau", 0, [1, 2], [20.0, 40.0, 60.0], float)
+    _ip_series(subject / "Interleaved_plateau_High", 0, [1, 2, 3], [40.0, 60.0], lambda db: db + 3.0)
+    _ip_series(subject / "Interleaved_plateau_High", 1, [1], [40.0, 60.0], lambda db: db - 9.0)
+    _ip_series(subject / "Interleaved_plateau_High", 0, [1], [40.0, 60.0], lambda db: 0.0, date="2025-03-20")
+
+    waves, _, metadata = read_high_series(subject / "Interleaved_plateau", "2025-03-19")
+
+    assert metadata["levels"] == [40.0, 60.0]
+    assert metadata["reps_found"] == [4, 4]
+    assert [i for _, i in metadata["series"]] == [0, 1]
+    assert np.allclose(waves[0, :, 5:-5], 40.0)  # (3 * 43 + 1 * 31) / 4
+    assert read_high_series(subject / "Interleaved_plateau", "2025-03-18") is None
+
+
+def _merge_case(tmp_path, high_period: float = PERIOD):
+    """Main run at 20, 40, 60 dB (value db, 2 reps); High run at 40, 60, 80 dB (value db + 6, 4 reps)."""
+    subject = tmp_path / "CBA_M_N999_p30_NT"
+    _ip_series(subject / "Interleaved_plateau", 0, [1, 2], [20.0, 40.0, 60.0], float)
+    _ip_series(subject / "Interleaved_plateau_High", 0, [1, 2, 3, 4], [40.0, 60.0, 80.0], lambda db: db + 6.0,
+               period=high_period)
+    main = read_pyabr3_series(subject / "Interleaved_plateau", "2025-03-19", 0)
+    high = read_high_series(subject / "Interleaved_plateau", "2025-03-19")
+    return subject, main, high
+
+
+def test_merge_average_weights_by_reps(tmp_path):
+    _, main, high = _merge_case(tmp_path)
+
+    waves, tb, metadata = merge_series(main, high)
+
+    assert metadata["levels"] == [20.0, 40.0, 60.0, 80.0]
+    assert metadata["reps_found"] == [2, 6, 6, 4]
+    assert metadata["high_merge"]["mode"] == "average"
+    for i, expected in enumerate([20.0, 40.0 + 4.0, 60.0 + 4.0, 86.0]):  # overlap: (2 * db + 4 * (db + 6)) / 6
+        assert np.allclose(waves[i, :, 5:-5], expected)
+    assert len(tb) == waves.shape[2]
+
+
+def test_merge_stitch_and_main(tmp_path):
+    _, main, high = _merge_case(tmp_path)
+
+    stitched, _, metadata = merge_series(main, high, mode="stitch", stitch_db=60.0)
+    assert [float(np.median(stitched[i])) for i in range(4)] == [20.0, 40.0, 66.0, 86.0]
+    assert metadata["reps_found"] == [2, 2, 4, 4]
+
+    assert merge_series(main, high, mode="main") is main
+    assert merge_series(main, None) is main
+
+
+def test_merge_pads_the_shorter_window_with_nan(tmp_path):
+    _, main, high = _merge_case(tmp_path, high_period=PERIOD / 2)
+    npts = main[0].shape[2]
+
+    averaged, tb, _ = merge_series(main, high)
+    stitched, _, _ = merge_series(main, high, mode="stitch", stitch_db=60.0)
+
+    assert averaged.shape[2] == npts and np.array_equal(tb, main[1])
+    half = npts // 2
+    assert np.allclose(averaged[1, :, half:-5], 40.0)  # past the High window: main alone
+    assert np.all(np.isnan(averaged[3, :, half:]))  # 80 dB is only in the High run
+    assert np.all(np.isnan(stitched[2, :, half:]))  # 60 dB from the High run
+
+
+def test_merge_errors(tmp_path):
+    _, main, high = _merge_case(tmp_path)
+    with pytest.raises(ValueError):
+        merge_series(main, high, mode="High")
+    with pytest.raises(ValueError):
+        merge_series(main, high, mode="stitch")
+    other = (high[0], high[1], high[2] | {"frequencies": [500.0, 1000.0]})
+    with pytest.raises(ValueError):
+        merge_series(main, other)
+
+
+# AnalyzeABR.read_and_average_abr_files uses the series reader and the merge
+
+
+def test_read_and_average_uses_the_series_index_in_the_file_name(tmp_path):
+    from pyabr3.analyze_abr import AnalyzeABR
+
+    folder = tmp_path / "CBA_M_N999_p30_NT" / "Interleaved_plateau"
+    _ip_series(folder, 0, [1, 2], [20.0, 40.0], float)
+    _ip_series(folder, 1, [1, 2], [20.0, 40.0], lambda db: db + 100.0)
+
+    waves, _, metadata = AnalyzeABR().read_and_average_abr_files(str(folder / "2025-03-19_interleaved_plateau_001_002.p"))
+
+    assert np.allclose(waves[0, :, 5:-5], 120.0)
+    assert metadata["stimuli"]["dblist"] == [20.0, 40.0]
+    assert metadata["high_merge"] is None  # no High run
+
+
+def test_read_and_average_merges_high_runs_with_a_per_subject_override(tmp_path):
+    from pyabr3.analyze_abr import AnalyzeABR
+
+    subject, _, _ = _merge_case(tmp_path)
+    main_file = str(subject / "Interleaved_plateau" / "2025-03-19_interleaved_plateau_000_001.p")
+    analyzer = AnalyzeABR()
+
+    waves, _, metadata = analyzer.read_and_average_abr_files(main_file)
+    assert metadata["stimuli"]["dblist"] == [20.0, 40.0, 60.0, 80.0]
+    assert metadata["high_merge"]["mode"] == "average"
+    assert np.allclose(waves[1, :, 5:-5], 44.0)
+
+    analyzer.experiment = {"ABR_parameters": {subject.name: {"high_merge": "stitch", "stitch_db": 40.0}}}
+    waves, _, metadata = analyzer.read_and_average_abr_files(main_file, high_merge="main")
+    assert metadata["high_merge"]["mode"] == "stitch"  # the subject's entry overrides the argument
+    assert np.allclose(waves[1, :, 5:-5], 46.0)
+
+    # a file in the High folder is read on its own
+    high_file = str(subject / "Interleaved_plateau_High" / "2025-03-19_interleaved_plateau_000_001.p")
+    _, _, metadata = analyzer.read_and_average_abr_files(high_file)
+    assert metadata["stimuli"]["dblist"] == [40.0, 60.0, 80.0] and metadata["high_merge"] is None
+
+
+def test_read_and_average_applies_the_low_pass_to_interleaved_runs(tmp_path):
+    # bug: only the high-pass filter was passed on for interleaved plateau runs
+    from pyabr3.analyze_abr import AnalyzeABR
+
+    folder = tmp_path / "CBA_M_N999_p30_NT" / "Interleaved_plateau"
+    _ip_series(folder, 0, [1, 2], [20.0, 40.0], float)
+
+    waves, _, _ = AnalyzeABR().read_and_average_abr_files(
+        str(folder / "2025-03-19_interleaved_plateau_000_001.p"), low_pass_filter=3000.0
+    )
+    expected, _, _ = read_pyabr3_series(folder, "2025-03-19", 0, low_pass_filter=3000.0)
+    unfiltered, _, _ = read_pyabr3_series(folder, "2025-03-19", 0)
+
+    assert np.array_equal(waves, expected)
+    assert not np.allclose(waves, unfiltered)

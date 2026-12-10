@@ -11,6 +11,7 @@ Run from the top directory of the repository:
 """
 
 import os
+import pickle
 import sys
 import time
 from pathlib import Path
@@ -552,6 +553,35 @@ def test_an_empty_sweep_is_an_error_too(monkeypatch):
     assert pyabr_gui.PyABR.update_ABR(app, np.array([np.zeros(0), np.zeros(0)]), 0, 1) is False
     assert app.events == ["stop"]
     assert "0 samples, but 100 were expected" in messages[0]
+
+
+def test_a_saved_sweep_stores_the_input_rate_of_the_hardware(tmp_path):
+    # bug: record_frequency was saved from PS.trueFreq, which is never set, so it was None
+    from pyabr3 import pyabr_gui
+
+    plot = SimpleNamespace(clear=lambda: None, setXRange=lambda *a: None, plot=lambda *a, **k: None)
+    app = SimpleNamespace(
+        TrialCounter=1,
+        raw_clear_N=0,
+        plot_ABR_Raw=plot,
+        plot_ABR_Average=plot,
+        PS=SimpleNamespace(acquisition_points=100, getHardware=lambda: (["RP21"], 24414.0625, 500000.0)),
+        acq_mode="abr",
+        ptreedata=SimpleNamespace(children=lambda: []),
+        get_subject_id=lambda: "N999",
+        wave_matrix={},
+        caldata=None,
+        protocol={"protocol": {"stimulustype": "click"}},
+        get_condition_tags=lambda wave_counter: None,
+        run_directory=tmp_path,
+        basefn="2026-12-10",
+    )
+
+    assert pyabr_gui.PyABR.update_ABR(app, np.array([np.ones(100), np.ones(100)]), 0, 1) is True
+
+    with open(tmp_path / "2026-12-10_click_000_001.p", "rb") as fh:
+        saved = pickle.load(fh)
+    assert saved["record_frequency"] == 24414.0625
 
 
 # --- the buffer in the circuit must be able to hold the sweep -----------------------------

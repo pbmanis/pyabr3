@@ -14,6 +14,9 @@ def test_readers_import_without_gui_or_hardware(tmp_path):
     code = (
         "import sys\n"
         "import pyabr3.readers\n"
+        "from pyabr3.readers import abr4_sample_freq, find_runs\n"
+        "from pyabr3.readers.runs import Run\n"
+        "from pyabr3.readers import merge_series, parse_protocol_list, read_high_series, read_pyabr3_series\n"
         f"bad = sorted({{m.split('.')[0] for m in sys.modules}} & set({FORBIDDEN!r}))\n"
         "print(','.join(bad))\n"
     )
