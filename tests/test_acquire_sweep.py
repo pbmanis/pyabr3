@@ -280,8 +280,9 @@ def test_the_window_stops_and_shows_the_circuit_error(monkeypatch):
     from pyabr3 import pyabr_gui
 
     events = []
-    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": events.append(("box", message, title)))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="", **kwargs: events.append(("box", message, title)))
     app = SimpleNamespace(stop=lambda: events.append(("stop",)))
+    app.show_error_once = lambda title, text: pyabr_gui.PyABR.show_error_once(app, title, text)
     pyabr_gui.PyABR.hardware_error(app, "the circuit is wrong")
     assert events == [("stop",), ("box", "the circuit is wrong", "Hardware")]
 
@@ -526,6 +527,7 @@ def update_abr_app(summed_length, expected):
         events=events,
     )
     app.sweep_length_error = lambda got, want: pyabr_gui.PyABR.sweep_length_error(app, got, want)
+    app.show_error_once = lambda title, text: pyabr_gui.PyABR.show_error_once(app, title, text)
     return app
 
 
@@ -533,10 +535,11 @@ def test_a_sweep_of_the_wrong_length_stops_the_acquisition_with_a_message(monkey
     from pyabr3 import pyabr_gui
 
     messages = []
-    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": messages.append(message))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="", **kwargs: messages.append(message))
     app = update_abr_app(summed_length=100, expected=100)
     for length in (90, 110):  # short and long: neither is padded or cut
         app.events.clear()
+        app._error_shown = False  # each as a new acquisition (one message is shown per acquisition)
         result = pyabr_gui.PyABR.update_ABR(app, np.array([np.ones(length), np.ones(length)]), 0, 1)
         assert result is False
         assert app.events == ["stop"]
@@ -548,7 +551,7 @@ def test_an_empty_sweep_is_an_error_too(monkeypatch):
     from pyabr3 import pyabr_gui
 
     messages = []
-    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": messages.append(message))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="", **kwargs: messages.append(message))
     app = update_abr_app(summed_length=100, expected=100)
     assert pyabr_gui.PyABR.update_ABR(app, np.array([np.zeros(0), np.zeros(0)]), 0, 1) is False
     assert app.events == ["stop"]
@@ -639,3 +642,63 @@ def test_the_circuit_is_not_started_if_the_buffer_is_too_small(monkeypatch):
     with pytest.raises(pystim3.CircuitError, match="holds only"):
         ps.load_and_arm()
     assert ("start",) not in circuit.events
+
+
+# --- Start Acquisition saves its data -----------------------------------------------------
+
+
+def test_start_acquisition_makes_the_run_directory_and_saves(tmp_path, monkeypatch):
+    # bug: acquire() replaced its mode ("collect") with the protocol's presentation mode, so
+    # no run directory or file date was set, and every save failed: no data were saved
+    import atexit
+    import datetime
+
+    from pyabr3 import pyabr_gui
+
+    from pyabr3 import run_log
+
+    pg.mkQApp("test")
+    messages = []
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="", **kwargs: messages.append(message))
+    log_file = run_log.start_logging([tmp_path.parent / f"{tmp_path.name}_logs"])
+    prog = pyabr_gui.PyABR("test")
+    atexit.unregister(prog.quit)
+    prog.get_data_paths = lambda: {"scratch": str(tmp_path)}
+    prog.ptreedata.child("Data Path").setLimits(["scratch"])
+    prog.ptreedata.child("Data Path").setValue("scratch")
+    prog.ptreedata.child("Subject Data", "Subject ID").setValue("N999")
+    prog.threadpool.start = lambda fn: None  # the presenter is not started: nothing is played
+
+    prog.acquire(mode="collect")
+    prog.TrialTimer.stop()
+
+    today = datetime.date.today().isoformat()
+    protocol = Path(prog.current_protocol).stem
+    assert messages == []
+    assert prog.run_directory == tmp_path / f"{today}-N999_000" / protocol
+    assert prog.run_directory.is_dir()
+    prog.PS.acquisition_points = 100
+    assert prog.update_ABR(np.array([np.ones(100), np.ones(100)]), 0, 1) is True
+    stimulus = prog.protocol["protocol"]["stimulustype"]
+    saved = prog.run_directory / f"{today}_{stimulus}_000_001.p"
+    with open(saved, "rb") as fh:
+        assert pickle.load(fh)["subject_data"]["Subject ID"] == "N999"
+
+    # Test Acquisition saves nothing and makes no directory
+    before = sorted(tmp_path.rglob("*"))
+    prog.acquire(mode="test")
+    prog.TrialTimer.stop()
+    prog.update_ABR(np.array([np.ones(100), np.ones(100)]), 0, 1)
+    assert sorted(tmp_path.rglob("*")) == before
+
+    # the run log says what was started, where the data went, and what was written
+    prog.stop()
+    run_log.stop_logging()
+    text = log_file.read_text()
+    assert f"found {prog.hardware!r}" in text  # the hardware found at startup
+    assert f"Start Acquisition: protocol {prog.current_protocol!s}" in text
+    assert f"Subject ID 'N999', data path 'scratch' = {tmp_path!s}; saving in {prog.run_directory!s}" in text
+    assert f"Saved {saved!s} (" in text
+    assert "nothing will be saved" in text
+    assert "Stop pressed (test acquisition: nothing saved)" in text
+    prog.win.close()

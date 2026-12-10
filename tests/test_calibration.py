@@ -945,3 +945,46 @@ def test_pyabr3_test_config_starts_without_the_rig_calibration_file(qapp, monkey
     assert {"Recording", "Preview", "Calibration"} <= set(prog.dockArea.docks)
     assert "frequency_MF1.cal" in prog.calibration_display.raw_panel.titleLabel.text
     prog.win.close()
+
+
+# --- the run log records calibration runs and the files they write (pyabr3/run_log.py) ------
+
+
+@pytest.fixture
+def run_log_file(tmp_path):
+    from pyabr3 import run_log
+
+    path = run_log.start_logging([tmp_path / "logs"])
+    yield path
+    run_log.stop_logging()
+
+
+def test_calibration_runs_and_files_are_logged(window, qapp, tmp_path, run_log_file):
+    press(window, "Microphone (94 dB)")
+    wait_until_idle(window, qapp)
+    press(window, "Calibrate Speaker")
+    wait_until_idle(window, qapp)
+
+    text = run_log_file.read_text()
+    assert "Calibration 'microphone' started: SIMULATED hardware" in text
+    assert f"writing to {tmp_path!s}" in text
+    assert f"Calibration saved: {tmp_path / f'microphone_{MIC:s}.cal'!s} (" in text
+    assert f"Calibration saved: {tmp_path / 'frequency_MF1.cal'!s} (" in text
+    assert text.count(f"{tmp_path / 'calibration_history'!s}") == 2  # a dated copy of each
+    assert "Calibration 'microphone' done" in text and "Calibration 'calibrate' done" in text
+
+
+def test_a_failed_calibration_is_logged(window, qapp, run_log_file):
+    press(window, "Calibrate Speaker")  # no microphone file yet
+    wait_until_idle(window, qapp)
+    assert "ERROR" in run_log_file.read_text() and "Calibration 'calibrate' failed" in run_log_file.read_text()
+
+
+def test_simulated_calibration_hardware_is_logged_as_a_warning(qapp, run_log_file):
+    from pyabr3.pyabr_gui import PyABR
+
+    stub = pyabr_stub(["Soundcard"])
+    PyABR.open_calibration(stub)
+    stub.cal_window.close()
+    assert "WARNING" in run_log_file.read_text()
+    assert "Calibration window opened with SIMULATED hardware" in run_log_file.read_text()

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from pyabr3.readers import Run, abr4_sample_freq, find_runs
+from pyabr3.readers import Run, abr4_sample_freq, find_runs, find_subject_runs
 
 DATA = Path("/Volumes/Pegasus_004/ManisLab_Data3/abr_data")
 
@@ -247,3 +247,72 @@ def test_abr4_sample_rates_of_example_subjects():
     reggie = find_runs(DATA / "Reggie_CBA_Age/CBA_F_N000_p18_NT")
     assert {r.sample_rate for r in tessa} == {100000.0}
     assert {r.sample_rate for r in reggie} == {50000.0}
+
+
+# the layout written since 11/2026: <datapath>/<date>-<Subject ID>_<NNN>/<protocol>/
+
+
+def _new_layout(datapath: Path) -> None:
+    n030 = "CBA_F_N030_p60_NT"
+    clicks = [n for i in range(2) for n in _pyabr3_series("click", "2026-12-10", i, range(1, 3))]
+    tones = [n for i in range(3) for n in _pyabr3_series("tonepip", "2026-12-10", i, range(1, 3))]
+    _make(datapath / f"2026-12-10-{n030}_000" / "clickIO", clicks)
+    _make(datapath / f"2026-12-10-{n030}_000" / "tonepip", tones)
+    _make(datapath / f"2026-12-10-{n030}_000" / "interleaved_plateau",
+          _pyabr3_series("interleaved_plateau", "2026-12-10", 0, range(1, 4)))
+    _make(datapath / f"2026-12-10-{n030}_000" / ".hidden", clicks)
+    _make(datapath / f"2026-12-10-{n030}_001" / "interleaved_plateau",  # a repeat of the protocol
+          _pyabr3_series("interleaved_plateau", "2026-12-10", 0, range(1, 3)))
+    _make(datapath / f"2026-12-11-{n030}_000" / "interleaved_plateau_high",
+          _pyabr3_series("interleaved_plateau", "2026-12-11", 0, range(1, 2)))
+    _make(datapath / f"2026-12-10-{n030}_2_000" / "clickIO", clicks)  # another subject, same prefix
+    _make(datapath / "2026-12-10-p572_000" / "clickIO", clicks)
+    _make(datapath / f"{n030}_notes", ["notes.txt"])
+
+
+def test_find_runs_in_a_run_directory(tmp_path):
+    _new_layout(tmp_path)
+
+    runs = find_runs(tmp_path / "2026-12-10-CBA_F_N030_p60_NT_000")
+
+    assert _summary(runs) == [
+        ("pyabr3", "click", "2026-12-10", "clickIO", 4),
+        ("pyabr3", "interleaved_plateau", "2026-12-10_000", "interleaved_plateau", 3),
+        ("pyabr3", "tonepip", "2026-12-10", "tonepip", 6),
+    ]
+    assert {r.subject for r in runs} == {"N030"}  # the subject part of the Subject ID
+    assert {r.sample_rate for r in runs} == {None}  # pyabr3 files store their rate
+
+
+def test_a_subject_id_without_the_usual_parts_is_kept_whole(tmp_path):
+    _new_layout(tmp_path)
+
+    assert {r.subject for r in find_runs(tmp_path / "2026-12-10-p572_000")} == {"p572"}
+
+
+def test_find_subject_runs_collects_every_run_directory_of_the_subject(tmp_path):
+    _new_layout(tmp_path)
+
+    runs = find_subject_runs(tmp_path, "CBA_F_N030_p60_NT")
+
+    assert [(r.run_id, r.folder.parent.name, r.folder.name, len(r.files)) for r in runs] == [
+        ("2026-12-10", "2026-12-10-CBA_F_N030_p60_NT_000", "clickIO", 4),
+        ("2026-12-10_000", "2026-12-10-CBA_F_N030_p60_NT_000", "interleaved_plateau", 3),
+        ("2026-12-10_000", "2026-12-10-CBA_F_N030_p60_NT_001", "interleaved_plateau", 2),
+        ("2026-12-10", "2026-12-10-CBA_F_N030_p60_NT_000", "tonepip", 6),
+        ("2026-12-11_000", "2026-12-11-CBA_F_N030_p60_NT_000", "interleaved_plateau_high", 1),
+    ]
+    assert find_subject_runs(tmp_path, "N030") == []  # the whole Subject ID must match
+
+
+def test_find_files_for_subject_on_a_run_directory(tmp_path):
+    from pyabr3.read_abr import find_files_for_subject
+
+    _new_layout(tmp_path)
+
+    subj_data = find_files_for_subject(tmp_path / "2026-12-10-CBA_F_N030_p60_NT_000")
+
+    # tonepip runs are not in this format (as before); the others are found in protocol folders
+    assert [d["filename"].name for d in subj_data["Click"]] == ["clickIO"]
+    assert [d["filename"].name for d in subj_data["Interleaved_plateau"]] == ["interleaved_plateau"]
+    assert subj_data["Tones"] == []
