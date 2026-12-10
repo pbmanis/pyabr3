@@ -20,7 +20,7 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-from src import __version__  # noqa: E402
+from pyabr3 import __version__  # noqa: E402
 
 project = "pyabr3"
 author = "Paul B. Manis"

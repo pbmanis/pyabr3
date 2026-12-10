@@ -84,6 +84,8 @@ testpaths = [
     "tests/test_readers_import.py",
     "tests/test_read_abr4.py",
     "tests/test_paths.py",
+    "tests/test_find_runs.py",
+    "tests/test_pyabr3_series.py",
     ]
 
 
