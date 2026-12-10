@@ -20,6 +20,13 @@ from pyabr3.readers import abr_regexs as REX
 from pyabr3.readers import filter_util as filter_util
 from pyabr3.readers import parse_ages as PA
 from pyabr3.readers.pyabr3_files import ABRFileReader
+from pyabr3.readers.pyabr3_series import (
+    SERIES_FILE,
+    is_high_folder,
+    merge_series,
+    read_high_series,
+    read_pyabr3_series,
+)
 from pyabr3 import read_calibration as read_calibration
 
 use_matplotlib = True
@@ -591,6 +598,14 @@ class AnalyzeABR(ABRFileReader):
     #     d["record_frequency"] = 24414.0625  # 97656.25
     #     return d["record_frequency"]
 
+    def get_high_merge(self, subject_name: str, high_merge: str = "average", stitch_db=None):
+        """How a subject's interleaved plateau runs are merged with its High runs: the
+        subject's "high_merge" and "stitch_db" in the experiment's ABR_parameters if it has
+        them, otherwise high_merge and stitch_db (see read_and_average_abr_files)."""
+        parameters = (self.experiment or {}).get("ABR_parameters") or {}
+        subject = parameters.get(subject_name) or {}
+        return subject.get("high_merge", high_merge), subject.get("stitch_db", stitch_db)
+
     def read_and_average_abr_files(
         self,
         filename,
@@ -600,29 +615,36 @@ class AnalyzeABR(ABRFileReader):
         low_pass_filter: Union[float, None] = None,
         maxdur: Union[float, None] = None,
         pdf: Union[object, None] = None,
+        high_merge: str = "average",
+        stitch_db: Union[float, None] = None,
     ):
+        """Read and average the pyabr3 series that filename belongs to (a click run, or one
+        interleaved plateau run), with pyabr3.readers.read_pyabr3_series.
+
+        An interleaved plateau run is merged with the Interleaved_plateau_High runs of the
+        same date (pyabr3.readers.read_high_series and merge_series), unless filename is in a
+        High folder itself. high_merge is "average" (levels in both runs averaged, weighted by
+        repetitions), "stitch" (the main run below stitch_db dB, the High run from stitch_db
+        up) or "main" (the High runs are not used). A subject's entry in the experiment's
+        ABR_parameters (keyed by the subject folder name) can set "high_merge" and
+        "stitch_db", and then overrides these arguments.
+
+        Bug: the series index of an interleaved plateau file was ignored (series 000 was
+        always read); the index in filename is now used.
+        Bug: low_pass_filter was not applied to interleaved plateau runs; it is now.
+        Bug: dblist and freqlist were read with eval(); see readers.parse_protocol_list.
+        The reading moved to pyabr3/readers/pyabr3_series.py (tests/test_pyabr3_series.py),
+        2026-12-10.
+        """
         d = self.read_abr_file(filename)
         # print("     Read and average abrs")
 
         if maxdur is None:
             maxdur = 25.0
-        stim_type = d["protocol"]["protocol"]["stimulustype"]
         fd = Path(filename).parent
-        fns = Path(fd).glob("*.p")
-        # break the filenames into parts.
-        # The first part is the date,
-        # the second part is the stimulus type,
-        # the third part is the index into the stimulus array
-        # the fourth part is the repetition number for a given stimulus
-        protocol = d["protocol"]
-        rec = protocol["recording"]
-        # print("rec: ", rec)
-        dblist = protocol["stimuli"]["dblist"]
-        frlist = protocol["stimuli"]["freqlist"]
-        if isinstance(dblist, str):
-            dblist = eval(dblist)
-        if isinstance(frlist, str):
-            frlist = eval(frlist)
+        series_file = SERIES_FILE.match(Path(filename).name)
+        if series_file is None:
+            raise ValueError(f"Not a pyabr3 click or interleaved plateau file: {filename!s}")
 
         subject_id = d["subject_data"]["Subject ID"]
         if d["subject_data"]["Age"] != "":
@@ -637,49 +659,25 @@ class AnalyzeABR(ABRFileReader):
             weight = 0.0
         genotype = d["subject_data"]["Genotype"]
 
+        # the file name is <date>_<stimulus type>_<series index>_<repetition>.p
         file_parts = Path(filename).stem.split("_")
-        # print(file_parts)
         date = file_parts[0]
-        stim_type = file_parts[1]
-        # print("stim type(before...): ", stim_type)
-        if len(frlist) == 0:
-            frlist = [1]
-
-        if stim_type in ["Click", "click", "Tone"]:
-            n = 0
-
-            for i, db in enumerate(dblist):
-                for j, fr in enumerate(frlist):
-                    print("HPF, LPF: ", high_pass_filter, low_pass_filter)
-                    x, tb, sample_rate = self.average_within_traces(
-                        fd,
-                        n,
-                        protocol,
-                        date,
-                        high_pass_filter=high_pass_filter,
-                        low_pass_filter=low_pass_filter,
-                    )
-                    if i == 0 and j == 0:
-                        abr_data = np.zeros((len(dblist), len(frlist), len(x)))
-                    abr_data[i, j] = x
-                    n += 1
-            # print("raaabrf:: sample rate: ", sample_rate, "max time: ", np.max(tb))
-
-        # print("read and average py3abr: stim type:: ", stim_type)
-        if stim_type in ["interleaved"]:  # a form of Tones...
-            n = 0
-            abr_data, tb, sample_rate, stim = self.average_across_traces(
-                fd, n, protocol, date, high_pass_filter=high_pass_filter
+        stim_type = file_parts[1]  # "click" or "interleaved"
+        series_index = None if series_file["stimulus"] == "click" else int(series_file["index"])
+        abr_data, tb, series_metadata = read_pyabr3_series(
+            fd, date, series_index, high_pass_filter=high_pass_filter, low_pass_filter=low_pass_filter
+        )
+        if series_index is not None and not is_high_folder(fd):
+            high_merge, stitch_db = self.get_high_merge(fd.parent.name, high_merge, stitch_db)
+            high = None
+            if high_merge != "main":
+                high = read_high_series(fd, date, high_pass_filter=high_pass_filter, low_pass_filter=low_pass_filter)
+            abr_data, tb, series_metadata = merge_series(
+                (abr_data, tb, series_metadata), high, mode=high_merge, stitch_db=stitch_db
             )
-            # print(len(frlist), len(dblist))
-            abr_data = abr_data.reshape(len(dblist), len(frlist), -1)
-            # print("calculated new tb")
-
-        # print("pyabr3_data shape: ", abr_data.shape)
-        # print("pyabr3 db list: ", dblist)
-        if dblist[0] > dblist[-1]:  # need to reverse data order and dblist order
-            dblist = dblist[::-1]
-            abr_data = np.flip(abr_data, axis=0)
+        dblist = series_metadata["levels"]  # ascending, the order of abr_data
+        frlist = series_metadata["frequencies"] if len(series_metadata["frequencies"]) > 0 else [1]
+        sample_rate = series_metadata["sample_rate"]
         # print("sample_rate: ", sample_rate, 1.0 / np.mean(np.diff(tb)))
         amp_gain = 1e4
 
@@ -697,6 +695,7 @@ class AnalyzeABR(ABRFileReader):
             "genotype": genotype,
             "record_frequency": sample_rate,
             "highpass": high_pass_filter,
+            "high_merge": series_metadata.get("high_merge"),  # None when no High run was merged
         }
 
         if pdf is not None:
