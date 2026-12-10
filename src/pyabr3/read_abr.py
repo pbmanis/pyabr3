@@ -2163,6 +2163,8 @@ def find_files_for_subject(
         subj_data = {"Click": [], "Tones": [], "Interleaved_plateau": []}
     dataset = Path(dataset)
     for run in find_runs(dataset):
+        if run.stimulus not in keys:  # pyabr3 tonepip runs, which this format never listed
+            continue
         if run.folder == dataset:  # ABR4 files at the subject level: one entry per -n file
             filenames = [f for f in run.files if REX.re_click_file.match(f.name) or REX.re_tone_file.match(f.name)]
         else:

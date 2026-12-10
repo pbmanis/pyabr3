@@ -25,6 +25,7 @@ from pyqtgraph.Qt import QtCore, QtGui, QtWidgets
 from pyqtgraph.Qt.QtCore import pyqtSignal
 from pylibrary.tools import cprint as CP
 
+from pyabr3 import run_log
 from pyabr3.calibration import calc, engine
 from pyabr3.paths import CONFIG_DIR
 from pyabr3.calibration.cal_display import (
@@ -379,6 +380,11 @@ class CalibrationWindow(QtWidgets.QMainWindow):
         else:
             self.build_speaker_panels()
         self.set_status(f"Running: {cmd:s}", "")
+        run_log.log.info(
+            f"Calibration {cmd!r} started: {'SIMULATED' if self.hw.is_mock else 'real'} hardware, "
+            f"speaker {speaker!r}, microphone {self.value('Setup', 'Microphone')!r}, "
+            f"output path {self.hw.output_path!r}; writing to {cal_dir.absolute()!s}"
+        )
         self.worker = CalibrationWorker(run_fn, parent=self)
         self.worker.signal_log.connect(self.append_log)
         self.worker.signal_data.connect(self.update_plots)
@@ -424,10 +430,14 @@ class CalibrationWindow(QtWidgets.QMainWindow):
             self.set_status("Stopping")
 
     def run_failed(self, message: str):
+        run_log.log.error(f"Calibration {self.current_cmd!r} failed: {message}")
         self.set_status("Error")
+        if run_log.log_path() is not None:
+            message += f"\n\nThe details are in the log file:\n{run_log.log_path()!s}"
         self.show_error(message)
 
     def run_complete(self, result):
+        run_log.log.info(f"Calibration {self.current_cmd!r} {'stopped' if result is None else 'done'}")
         if result is None:
             self.set_status("Stopped")
             return
@@ -540,6 +550,7 @@ def main():
         "--config", default=str(CONFIG_DIR / "abrs.cfg"), help="pyabr3 configuration file"
     )  # see pyabr3/paths.py
     args = parser.parse_args()
+    run_log.start_logging()  # see pyabr3/run_log.py
     app = pg.mkQApp("ABR Calibration")
     app.setStyle("fusion")
     config = configfile.readConfigFile(args.config)

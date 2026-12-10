@@ -23,6 +23,7 @@ import numpy as np
 import scipy.io
 from pylibrary.tools import cprint as CP
 
+from pyabr3 import run_log
 from pyabr3.calibration import calc
 from pyabr3.calibration.hardware import CalibrationError, CalibrationStopped
 
@@ -142,6 +143,8 @@ def save_with_history(cal_dir: Path, stem: str, name: str, data: dict, log: Call
     save_mat_struct(dated, name, data)
     save_mat_struct(current, name, data)
     log(f"Saved in {current!s} and {dated!s}")
+    for path in (current, dated):
+        run_log.log.info(f"Calibration saved: {path.absolute()!s} ({path.stat().st_size} bytes)")
 
 
 def _column(x) -> np.ndarray:

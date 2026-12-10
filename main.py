@@ -6,6 +6,8 @@ Entry point for pyabr3, used by "uv run python main.py" and by the PyInstaller b
     python main.py --smoke-test opens the windows, then exits (used to check a build)
     python main.py --selfcheck  checks that every library routine used exists, then exits
                                 (no hardware needed; see src/pyabr3/selfcheck.py)
+
+Except for --selfcheck, each start writes a log in logs/ (see src/pyabr3/run_log.py).
 """
 
 import os
@@ -38,6 +40,9 @@ def main():
         from pyabr3 import selfcheck
 
         sys.exit(selfcheck.run())
+    from pyabr3 import run_log
+
+    run_log.start_logging()  # first, so that a failure while starting is logged
     from pyqtgraph.Qt import QtCore, QtWidgets
 
     from pyabr3.pyabr_gui import PyABR
@@ -54,6 +59,8 @@ def main():
         QtCore.QTimer.singleShot(SMOKE_TEST_MSEC, app.quit)
     status = app.exec()
     print("smoke test: windows opened" if smoke_test else "pyabr3 closed")
+    run_log.log.info(f"pyabr3 closed (status {status})")
+    run_log.stop_logging()
     sys.exit(status)
 
 

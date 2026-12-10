@@ -9,7 +9,8 @@ Modules, and what they provide::
     abr4          text files written by MATLAB ABR4 (.txt)  ABR4Reader, read_pn_pair,
                   and their sample rate, from the date      abr4_sample_freq
     calibration   MATLAB calibration files (.cal)           get_calibration_data
-    runs          the runs in one subject folder            find_runs, Run
+    runs          the runs in a subject folder or run       find_runs, Run,
+                  directory, or of a subject in a data path find_subject_runs
     abr_regexs, parse_ages, filter_util                     helpers used by the readers
 
 Nothing here imports Qt, pyqtgraph, matplotlib or the acquisition hardware libraries
@@ -35,7 +36,7 @@ from pyabr3.readers.pyabr3_series import (
     read_high_series,
     read_pyabr3_series,
 )
-from pyabr3.readers.runs import Run, find_runs
+from pyabr3.readers.runs import Run, find_runs, find_subject_runs
 
 __all__ = [
     "ABR4Reader",
@@ -47,6 +48,7 @@ __all__ = [
     "calibration",
     "filter_util",
     "find_runs",
+    "find_subject_runs",
     "get_calibration_data",
     "get_microphone_calibration",
     "merge_series",

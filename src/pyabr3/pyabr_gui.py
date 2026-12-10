@@ -31,6 +31,7 @@ from pyabr3.paths import CALFILES_DIR, CONFIG_DIR, PROTOCOLS_DIR, ROOT
 from pyabr3 import presenter_thread as presenter_thread
 from pyabr3 import protocol_reader as protocol_reader
 from pyabr3 import pystim3 as pystim3
+from pyabr3 import error_report, run_log
 from pyabr3 import wave_generator as wave_generator
 from pyabr3 import sound as sound  # for waveform generation
 from pyabr3.build_parametertree import build_parametertree
@@ -58,6 +59,7 @@ class PyABR(QtCore.QObject):
     signal_resume = pyqtSignal()
     signal_stop = pyqtSignal()
     signal_quit = pyqtSignal()
+    signal_uncaught = pyqtSignal(object)  # an uncaught exception, from any thread (run_log)
 
     def __init__(self, configtype: str = "abr"):
         """Register shutdown only after success, so startup failures do not quit a partial object."""
@@ -81,6 +83,11 @@ class PyABR(QtCore.QObject):
             # the configured path is on the rig: use the copy in the repository or app
             self.calfile = CALFILES_DIR / "frequency_MF1.cal"
         self.caldata = read_calibration.get_calibration_data(self.calfile)
+        run_log.log.info(
+            f"Configuration {configfilename!s}: required hardware {self.config['required_hardware']!r}, "
+            f"found {self.hardware!r}; input {self.sfin} Hz, output {self.sfout} Hz; "
+            f"calibration {self.calfile!s}; data paths {self.get_data_paths()!r}"
+        )
         now = datetime.datetime.now()
         self.WG = wave_generator.WaveGenerator(caldata=self.caldata)
         # optional calibration of a separate right speaker (for binaural modes).
@@ -120,6 +127,10 @@ class PyABR(QtCore.QObject):
         self.Presenter.signal_data_ready.connect(self.update_ABR)
         self.Presenter.signal_error.connect(self.thread_error)
         self.Presenter.signal_hardware_error.connect(self.hardware_error)
+        # uncaught exceptions, from any thread, are reported in this (the main) thread
+        self.signal_uncaught.connect(self.uncaught_exception, QtCore.Qt.ConnectionType.QueuedConnection)
+        if run_log.is_started():
+            run_log.add_exception_listener(self._on_uncaught_exception)
         self.Presenter.signal_finished.connect(self.finished)
         self.Presenter.signal_progress.connect(self.update_progress)
         self.Presenter.signal_repetitions_done.connect(self.clear_average)
@@ -353,19 +364,75 @@ class PyABR(QtCore.QObject):
             "was stopped, because averaging it would hide a fault."
         )
         print("****** ", message)
+        run_log.log.error(message)
         self.stop()
-        MBox.MessageBox(message, title="Acquisition")
+        self.show_error_once("Acquisition", message)
 
     def hardware_error(self, message: str):
         """The acquisition stopped because the circuit is not set up as needed (for example
         the sweep-done flag is not reset by the start trigger). Tell the user, and stop.
         Related: presenter_thread.Presenter.run, pystim3.CircuitError."""
         self.stop()
-        MBox.MessageBox(message, title="Hardware")
+        self.show_error_once("Hardware", message)
 
     def thread_error(self, data):
-        print("Thread Error: ", data)
-        self.quit()
+        """The presentation loop stopped on an exception (presenter_thread.Presenter.run, which
+        has logged it): data is (exc_type, exc_value, exc_traceback, stage).
+
+        Bug: this printed the data and quit the program; nothing emitted the signal, so an
+        error in the loop went unreported. It now tells the user (report_error). 2026-12-10.
+        """
+        exc_type, exc_value, exc_traceback, stage = data
+        self.report_error((exc_type, exc_value, exc_traceback), stage, logged=True)
+
+    def report_error(self, exc_info: tuple, stage: str | None = None, logged: bool = False):
+        """An exception stopped (or would stop) an acquisition: log it with its traceback
+        (unless already logged), stop the acquisition, and tell the user what happened and,
+        where the user can fix it, how (error_report.py). Only the first error of an
+        acquisition is shown; the others are logged.
+
+        Parameters
+        ----------
+        exc_info : tuple
+            (exc_type, exc_value, exc_traceback), as from sys.exc_info()
+        stage : str | None
+            the stage of the acquisition (error_report.STAGE_TEXT); None if not known
+        logged : bool
+            True if the exception and its traceback have already been logged
+        """
+        exc_value = exc_info[1]
+        if not logged:
+            run_log.log.error(f"Error while {error_report.STAGE_TEXT.get(stage, stage or 'running')}", exc_info=exc_info)
+        if self.TrialTimer.isActive() or self.acquisition_in_progress():
+            self.stop()
+        title, text = error_report.user_message(
+            exc_value, stage, run_log.log_path(), run_log.maintainer_contact(self.config)
+        )
+        self.show_error_once(title, text)
+
+    def show_error_once(self, title: str, text: str):
+        """Show an error message, unless one has already been shown for this acquisition (the
+        flag is reset when an acquisition starts), so that one fault does not open a cascade
+        of windows. Every message is logged."""
+        if getattr(self, "_error_shown", False):
+            run_log.log.warning(f"Not shown, as a message was already shown for this acquisition: {title}")
+            return
+        self._error_shown = True
+        run_log.log.info(f"Shown to the user: {title}: {text}")
+        MBox.MessageBox(text, title=title, icon=QtWidgets.QMessageBox.Icon.Critical)
+
+    def refuse(self, message: str, title: str):
+        """Tell the user why an acquisition was not started (and log it)."""
+        run_log.log.warning(f"Acquisition not started ({title}): {message}")
+        MBox.MessageBox(message, title=title)
+
+    def _on_uncaught_exception(self, exc_type, exc_value, exc_traceback, thread_name):
+        """run_log listener, called in any thread: report in the main thread (uncaught_exception)."""
+        self.signal_uncaught.emit((exc_type, exc_value, exc_traceback))
+
+    def uncaught_exception(self, exc_info: tuple):
+        """An exception that nothing caught (already logged by run_log): stop and tell the user."""
+        self.report_error(exc_info, None, logged=True)
 
     def new_filename(self):
         """
@@ -497,8 +564,13 @@ class PyABR(QtCore.QObject):
             return
         if "RP21" in self.hardware:
             hardware = PyStimCalibrationHardware(self.config, pystim=self.PS)
+            run_log.log.info("Calibration window opened with the RP2.1")
         else:
             hardware = MockCalibrationHardware()
+            run_log.log.warning(
+                f"Calibration window opened with SIMULATED hardware (no RP2.1; hardware {self.hardware!r}): "
+                "its calibrations are written to a temporary folder, not the calibration folder"
+            )
         self.cal_window = calibration_gui.CalibrationWindow(hardware, self.config, embedded=True)
         self.cal_window.show()
 
@@ -529,7 +601,7 @@ class PyABR(QtCore.QObject):
         Called when the Presenter thread has finished with valid data
         Nominally, this might automatically save the data to a file
         """
-        pass
+        self.log_files_written("Protocol finished")
 
     def update_progress(
         self,
@@ -648,42 +720,65 @@ class PyABR(QtCore.QObject):
         A loop is now started only if none is running, after the waveforms are set
         (see also Presenter.setWaveforms in presenter_thread.py).
 
+        Bug: the protocol's presentation mode ("freefield", "bic_...") was stored in "mode",
+        replacing the argument ("collect" or "test"), so the run directory and the date of
+        the file names (basefn) were never set, and every save in update_ABR failed with a
+        TypeError: Start Acquisition saved no data. The presentation mode is now
+        presentation_mode (2026-12-10; tests/test_acquire_sweep.py).
+
+        Bug: an unexpected exception while preparing the acquisition went unreported (or ended
+        the program). Now any exception from here until the presentation loop has started is
+        logged with its traceback and reported (report_error), with the step at which it
+        happened; the presentation loop and update_ABR report their own errors (2026-12-10).
+
         """
+        self._error_shown = False  # a new acquisition: its first error is shown (show_error_once)
+        self._acquire_stage = "protocol"
+        try:
+            self._acquire(mode)
+        except Exception:
+            self.report_error(sys.exc_info(), self._acquire_stage)
+
+    def _acquire(self, mode: str):
+        """The steps of acquire. self._acquire_stage names the current step, for error_report."""
         if self.acquisition_in_progress():
-            MBox.MessageBox("Press Stop before starting another acquisition.", title="Acquisition")
+            self.refuse("Press Stop before starting another acquisition.", title="Acquisition")
             return
         if mode == "collect" and not self.get_subject_id():
-            MBox.MessageBox("Enter a Subject ID before starting.", title="Acquisition")
+            self.refuse("Enter a Subject ID before starting.", title="Acquisition")
             return
         if mode == "collect" and any(c in self.get_subject_id() for c in '\\/:*?"<>|'):
-            MBox.MessageBox('A Subject ID cannot contain \\ / : * ? " < > |', title="Acquisition")
+            self.refuse('A Subject ID cannot contain \\ / : * ? " < > |', title="Acquisition")
             return
         if mode == "collect" and self.ptreedata.child("Data Path").value() not in self.get_data_paths():
-            MBox.MessageBox("Choose a Data Path before starting.", title="Acquisition")
+            self.refuse("Choose a Data Path before starting.", title="Acquisition")
             return
         self.acq_mode = mode
         self.Dock_Recording.raiseDock()
         self.app.processEvents()
+        self._acquire_stage = "protocol"
         self.protocol = self.PR.get_current_protocol()  # be sure we have current protocol data
-        mode = protocol_reader.get_mode(self.protocol)
+        presentation_mode = protocol_reader.get_mode(self.protocol)
         required_hardware = protocol_reader.required_hardware_for_mode(
-            self.config["required_hardware"], mode
+            self.config["required_hardware"], presentation_mode
         )
+        self._acquire_stage = "hardware"
         try:
             self.PS = pystim3.PyStim(
                 required_hardware=required_hardware,
                 ni_devicename=self.config["NI_device"],
             )
         except pystim3.CircuitError as e:  # the circuit is not the one the acquisition needs
-            MBox.MessageBox(str(e), title="Hardware")
+            self.refuse(str(e), title="Hardware")
             return
         except IOError as e:
-            if mode == "freefield":
+            if presentation_mode == "freefield":
                 raise
-            MBox.MessageBox(str(e), title="Hardware")
+            self.refuse(str(e), title="Hardware")
             return
         self.PS.reset_hardware()
         self.TrialCounter = 1
+        self._acquire_stage = "protocol"
         flist = self.protocol["stimuli"]["freqlist"]
         if self.protocol["protocol"]["stimulustype"] == "click":
             if len(flist) == 0:
@@ -696,23 +791,37 @@ class PyABR(QtCore.QObject):
                 frequencies=flist,
             )
         except wave_generator.UnreachableLevelError as e:
-            MBox.MessageBox(
+            self.refuse(
                 f"{e!s}\n\nNothing was presented. Reduce the maximum level or the range, "
                 "and save this as a new protocol.",
                 title="Protocol",
             )
             return
+        self._acquire_stage = "hardware"
         try:  # the longest waveform must fit in the buffer of the RP2.1 circuit
             self.PS.check_recording_fits(self.longest_waveform_duration())
         except pystim3.CircuitError as e:
-            MBox.MessageBox(str(e), title="Recording length")
+            self.refuse(str(e), title="Recording length")
             return
+        self._acquire_stage = "files"
+        self.files_written = 0
         if mode == "collect":
             self.basefn = datetime.datetime.now().strftime("%Y-%m-%d")
             self.run_directory = self.next_run_directory()
             self.run_directory.mkdir(parents=True)
+            data_path = self.ptreedata.child("Data Path").value()
+            run_log.log.info(
+                f"Start Acquisition: protocol {self.current_protocol!s} ({presentation_mode}), "
+                f"Subject ID {self.get_subject_id()!r}, data path {data_path!r} = "
+                f"{self.get_data_paths()[data_path]!s}; saving in {self.run_directory!s}"
+            )
         if mode == "test":
             print("Starting acquisition in test mode")
+            run_log.log.info(
+                f"Test Acquisition: protocol {self.current_protocol!s} ({presentation_mode}); "
+                "nothing will be saved"
+            )
+        self._acquire_stage = "acquisition"
         self.stimulus_waveform.enableAutoRange()
         self.Dock_Recording.raiseDock()
         self.Dock_Recording.update()
@@ -744,6 +853,10 @@ class PyABR(QtCore.QObject):
         files written since 12/2024 store None (readers.pyabr3_files.read_abr_file then
         assumes 24414.0625 Hz). It is now self.sfin, the input rate of the hardware in use,
         which the plots here also use (2026-12-10).
+
+        Bug: an exception while saving (e.g. the data folder had gone, or the disk was full)
+        was not caught, so it was not reported (or it ended the program). It is now logged and
+        reported (report_error), the acquisition is stopped, and False is returned (2026-12-10).
 
         Parameters
         ----------
@@ -804,47 +917,53 @@ class PyABR(QtCore.QObject):
 
         if self.acq_mode == "test":
             return True
-        subject_data = {}
-        children = self.ptreedata.children()
-        for child in children:
-            if child.name() == "Subject Data":
-                for childs in child:
-                    subject_data[childs.name()] = childs.value()
-        subject_data["Subject ID"] = self.get_subject_id()  # same form as the directory name
-        # now assemble data and save it
-        write_time = datetime.datetime.now()
-        wave_copy = copy.deepcopy(self.wave_matrix)
-        for k in wave_copy.keys():
-            wave_copy[k]["sound"] = {}
-            if "sound_right" in wave_copy[k]:
-                wave_copy[k]["sound_right"] = {}
-        out_data = {
-            "subject_data": subject_data,
-            "calibration": self.caldata,
-            "stimuli": wave_copy,
-            "protocol": self.protocol,
-            "wave_number": wave_counter,
-            "repetition": repetition_counter,
-            "data": self.ch1_data,
-            "record_frequency": self.sfin,
-            "timestamp": write_time,
-        }
-        condition_tags = self.get_condition_tags(wave_counter)
-        if condition_tags is not None:  # not in free-field files, which are unchanged
-            out_data["ear_mode"] = condition_tags.pop("ear_mode")
-            out_data["conditions"] = condition_tags
-            # "calibration" is the left path; the right path may have its own
-            out_data["calibration_right"] = (
-                self.caldata_right if self.caldata_right is not None else self.caldata
+        try:  # any failure to save stops the acquisition and is reported (see the docstring)
+            subject_data = {}
+            children = self.ptreedata.children()
+            for child in children:
+                if child.name() == "Subject Data":
+                    for childs in child:
+                        subject_data[childs.name()] = childs.value()
+            subject_data["Subject ID"] = self.get_subject_id()  # same form as the directory name
+            # now assemble data and save it
+            write_time = datetime.datetime.now()
+            wave_copy = copy.deepcopy(self.wave_matrix)
+            for k in wave_copy.keys():
+                wave_copy[k]["sound"] = {}
+                if "sound_right" in wave_copy[k]:
+                    wave_copy[k]["sound_right"] = {}
+            out_data = {
+                "subject_data": subject_data,
+                "calibration": self.caldata,
+                "stimuli": wave_copy,
+                "protocol": self.protocol,
+                "wave_number": wave_counter,
+                "repetition": repetition_counter,
+                "data": self.ch1_data,
+                "record_frequency": self.sfin,
+                "timestamp": write_time,
+            }
+            condition_tags = self.get_condition_tags(wave_counter)
+            if condition_tags is not None:  # not in free-field files, which are unchanged
+                out_data["ear_mode"] = condition_tags.pop("ear_mode")
+                out_data["conditions"] = condition_tags
+                # "calibration" is the left path; the right path may have its own
+                out_data["calibration_right"] = (
+                    self.caldata_right if self.caldata_right is not None else self.caldata
+                )
+            fn = Path(
+                self.run_directory,
+                f"{self.basefn:s}_{self.protocol['protocol']['stimulustype']:s}_{wave_counter:03d}_{repetition_counter:03d}.p",
             )
-        fn = Path(
-            self.run_directory,
-            f"{self.basefn:s}_{self.protocol['protocol']['stimulustype']:s}_{wave_counter:03d}_{repetition_counter:03d}.p",
-        )
-        print("output file: ", fn)
-        with open(fn, "wb") as fh:
-            pickle.dump(out_data, fh, protocol=pickle.HIGHEST_PROTOCOL)
-        del wave_copy    # delete the wave copy
+            print("output file: ", fn)
+            with open(fn, "wb") as fh:
+                pickle.dump(out_data, fh, protocol=pickle.HIGHEST_PROTOCOL)
+            self.files_written = getattr(self, "files_written", 0) + 1
+            run_log.log.info(f"Saved {fn!s} ({fn.stat().st_size} bytes)")
+            del wave_copy    # delete the wave copy
+        except Exception:
+            self.report_error(sys.exc_info(), "saving")
+            return False
         return True
 
     def get_condition_tags(self, wave_counter: int) -> dict | None:
@@ -895,6 +1014,14 @@ class PyABR(QtCore.QObject):
         """
         self.signal_stop.emit()  # this calls the cleanup directly, so don't call here
         self.TrialTimer.stop()
+        self.log_files_written("Stop pressed")
+
+    def log_files_written(self, event: str):
+        """Log how many data files the current acquisition has written, and where."""
+        if self.acq_mode == "collect":
+            run_log.log.info(f"{event}: {getattr(self, 'files_written', 0)} files written in {self.run_directory!s}")
+        else:
+            run_log.log.info(f"{event} (test acquisition: nothing saved)")
 
     def pause(self):
         """pause:  Pause the stimulus presentation.

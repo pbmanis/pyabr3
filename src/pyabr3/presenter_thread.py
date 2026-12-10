@@ -10,6 +10,7 @@ from pyqtgraph.Qt.QtCore import QObject, pyqtSignal, pyqtSlot
 from pyabr3 import convert_nested_ordered_dict as convert_nested_ordered_dict
 from pyabr3 import protocol_reader as protocol_reader
 from pyabr3 import pystim3 as pystim3
+from pyabr3 import run_log
 from pyabr3 import sound as sound  # for waveform generation
 
 
@@ -99,6 +100,13 @@ class Presenter(QObject):  # (QtCore.QRunnable):
         Bug: after the last stimulus the loop went on to the "Running" branch, so Mode
         alternated between Finished and Running. It now waits while finished.
 
+        Bug: only CircuitError was caught, so any other exception ended this loop silently
+        (the traceback went only to the console): presentation and saving stopped with no
+        message, and signal_error was never sent. Now any exception is logged with its
+        traceback (pyabr3/run_log.py), the run is stopped, and signal_error sends
+        (exc_type, exc_value, exc_traceback, "acquisition") to the GUI, which tells the user
+        (PyABR.thread_error, error_report.py). 2026-12-10.
+
         """
         self._running = True
         self.wave_counter = 0
@@ -127,8 +135,17 @@ class Presenter(QObject):  # (QtCore.QRunnable):
                 except pystim3.CircuitError as e:
                     # a hardware setup problem: repeating the trial cannot fix it, so stop
                     print(f"Presenter: circuit error: {e!s}")
+                    run_log.log.error(f"Presenter: circuit error: {e!s}")
                     self._running = False
                     self.signal_hardware_error.emit(str(e))
+                    continue
+                except Exception as e:  # anything else: stop, and tell the GUI (see the docstring)
+                    run_log.log.error(
+                        f"Presenter: error at wave {self.wave_counter}, repetition {self.repetition_counter}",
+                        exc_info=True,
+                    )
+                    self._running = False
+                    self.signal_error.emit((type(e), e, e.__traceback__, "acquisition"))
                     continue
                 time.sleep(self.protocol["stimuli"]["stimulus_period"])
 

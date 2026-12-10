@@ -12,6 +12,9 @@ CBA_*
 NIHL_*
 Source_*
 
+# ignore logs:
+logs/
+
 2025-*
 
 abra/
