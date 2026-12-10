@@ -7,6 +7,7 @@ used by analysis programs that only read data.
 """
 
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Union
 
@@ -31,6 +32,41 @@ ABR4 has a 1 ms delay from recording onset to start of stimulus.
 
 
 """
+
+
+def _read_wave_file(path: Path, levels: Sequence[float]) -> np.ndarray:
+    """Read one ABR4 response file; return (n_samples, n_levels), with a NaN last sample
+    replaced by the sample before it (see read_pn_pair)."""
+    data = pd.io.parsers.read_csv(
+        path,
+        sep=r"[\t ]+",
+        lineterminator=r"[\r\n]+",
+        skip_blank_lines=True,
+        header=None,
+        names=levels,
+        engine="python",
+    )
+    values = data.to_numpy(dtype=float, copy=True)
+    last_is_nan = np.isnan(values[-1])
+    values[-1, last_is_nan] = values[-2, last_is_nan]
+    return values
+
+
+def read_pn_pair(pos_file: Path, neg_file: Path, levels: Sequence[float]) -> np.ndarray:
+    """Read one ABR4 positive/negative file pair; return (n_levels, n_samples) in FILE column order.
+
+    The files are read as get_clicks read them (one column for each level), and the two
+    polarities are averaged. The fixes described in ABR4Reader.get_clicks are made here:
+    a NaN last sample in either file is replaced by the sample before it (bugs 1 and 2),
+    and the polarities are averaged, (p + n) / 2, not summed (bug 3).
+
+    The levels are not reordered: click files store the highest level first and tone files
+    the lowest first, so the caller decides the order. The responses are not filtered, and
+    no time base is made.
+    """
+    pos = _read_wave_file(pos_file, levels)
+    neg = _read_wave_file(neg_file, levels)
+    return ((pos + neg) / 2.0).T
 
 
 class find_datasets:
@@ -412,6 +448,8 @@ class ABR4Reader:
            NaN. Fix: the same replacement as for the positive file.
         3. The two polarities were summed, doubling the amplitude. Fix: they are averaged,
            as in the fold branch and in viewer/abr_files.py.
+        The files are read, and the fixes made, by read_pn_pair; get_clicks puts the levels
+        in its own order (the reverse of the file) and folds the responses if asked.
         Tested in tests/test_read_abr4.py.
         """
         # do a quick check to see if there are subdirectories for tones and clicks:
@@ -455,44 +493,9 @@ class ABR4Reader:
 
         self.dblist = spllist
         self.frlist = [0]
-        posf = pd.io.parsers.read_csv(
-            pos_file,
-            sep=r"[\t ]+",
-            lineterminator=r"[\r\n]+",  # lineterm,
-            skip_blank_lines=True,
-            header=None,
-            names=spllist,
-            engine="python",
-        )
-        negf = pd.io.parsers.read_csv(
-            neg_file,
-            sep=r"[\t ]+",
-            lineterminator=r"[\r\n]+",
-            skip_blank_lines=True,
-            header=None,
-            names=spllist,
-            engine="python",
-        )
-
-        # fix Nan at end of array in posf data.
-        # print(posf.columns)
-        # print(posf[spllist[0]].values)
-        for pc in posf.columns:
-            pvals = posf[pc].values
-            if np.isnan(pvals[-1]):
-                pvals = pvals.copy()
-                pvals[-1] = pvals[-2]  # bug 1 in the docstring
-                posf[pc] = pvals
-        for nc in negf.columns:  # bug 2 in the docstring
-            nvals = negf[nc].values
-            if np.isnan(nvals[-1]):
-                nvals = nvals.copy()
-                nvals[-1] = nvals[-2]
-                negf[nc] = nvals
-        npoints = len(posf[spllist[0]])
-        # print("Posf values: ", posf[spllist[0]].values)
-        # exit()
-        # print(f"Number of points: {npoints:d}")
+        # (n_levels, n_samples) in file order, polarities averaged (bugs 1-3 in the docstring)
+        averaged = read_pn_pair(pos_file, neg_file, spllist)
+        nlevels, npoints = averaged.shape
         self.sample_freq = sample_freq
         tb = np.linspace(0, npoints * (1.0 / self.sample_freq), npoints)
 
@@ -500,10 +503,10 @@ class ABR4Reader:
         n2 = int(npoints / 2)
         #  waves are [#db, #fr, wave]
         if fold:
-            waves = np.zeros((len(posf.columns), len(self.frlist), n2))
+            waves = np.zeros((nlevels, len(self.frlist), n2))
             tb = tb[:n2]
         else:
-            waves = np.zeros((len(posf.columns), len(self.frlist), npoints))
+            waves = np.zeros((nlevels, len(self.frlist), npoints))
 
         # app = pg.mkQApp("summarize abr4 output")
         # win = pg.GraphicsLayoutWidget(show=True, title="ABR Data Plot")
@@ -513,21 +516,17 @@ class ABR4Reader:
         # win.setBackground("w")
         # pl = win.addPlot(title=f"abr")
 
+        # the click files store the highest level first: reverse them
         if fold:
             for j, fr in enumerate(self.frlist):
-                for i1, cn in enumerate(posf.columns):
-                    i = len(posf.columns) - i1 - 1
-                    waves[i, j] = (
-                        negf[cn].values[:n2]
-                        + negf[cn].values[n2:]
-                        + posf[cn].values[:n2]
-                        + posf[cn].values[n2:]
-                    ) / 4.0
+                for i1 in range(nlevels):
+                    i = nlevels - i1 - 1
+                    waves[i, j] = (averaged[i1, :n2] + averaged[i1, n2:]) / 2.0
         else:
             for j, fr in enumerate(self.frlist):
-                for i1, cn in enumerate(posf.columns):
-                    i = len(posf.columns) - i1 - 1
-                    waves[i, j] = (posf[cn].values + negf[cn].values) / 2.0  # bug 3 in the docstring
+                for i1 in range(nlevels):
+                    i = nlevels - i1 - 1
+                    waves[i, j] = averaged[i1]
         if highpass is not None:
             # print("get clicks: higpass, samplefreq: ", highpass, self.sample_freq)
             for i in range(waves.shape[0]):

@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from pyabr3.readers import read_pn_pair
 from pyabr3.readers.abr4 import ABR4Reader
 
 LEVELS: list[float] = [20.0, 40.0, 60.0]
@@ -140,3 +141,90 @@ def test_negative_file_short_last_row(tmp_path: Path, polarities: tuple) -> None
     waves: np.ndarray = _read_clicks(tmp_path, pos, neg, short_pos=False, short_neg=True)
     assert np.all(np.isfinite(waves))
     _assert_traces_present(waves, (pos + _patched(neg)) / 2.0)
+
+
+# ---- read_pn_pair
+
+
+def _write_pair(
+    tmp_path: Path, pos: np.ndarray, neg: np.ndarray, short_pos: bool, short_neg: bool
+) -> tuple[Path, Path]:
+    """Write synthetic p and n files (no SPL file) and return their paths.
+
+    Parameters
+    ----------
+    tmp_path : Path
+        directory for the files
+    pos : np.ndarray
+        positive-polarity samples (npts x nlevels)
+    neg : np.ndarray
+        negative-polarity samples (npts x nlevels)
+    short_pos : bool
+        truncate the last row of the positive file
+    short_neg : bool
+        truncate the last row of the negative file
+
+    Returns
+    -------
+    tuple[Path, Path]
+        the positive and negative files
+    """
+    pos_file: Path = Path(tmp_path, RUN["p"])
+    neg_file: Path = Path(tmp_path, RUN["n"])
+    _write_wave_file(pos_file, pos, short_pos)
+    _write_wave_file(neg_file, neg, short_neg)
+    return pos_file, neg_file
+
+
+def test_read_pn_pair_keeps_file_column_order(tmp_path: Path, polarities: tuple) -> None:
+    """Row k is the average of column k of the two files: the levels are not reordered."""
+    pos, neg = polarities
+    pair: np.ndarray = read_pn_pair(*_write_pair(tmp_path, pos, neg, False, False), LEVELS)
+    assert pair.shape == (len(LEVELS), NPTS)
+    expected: np.ndarray = ((pos + neg) / 2.0).T
+    for k in range(len(LEVELS)):
+        assert np.allclose(pair[k], expected[k], atol=1e-6), f"row {k} is not file column {k}"
+
+
+@pytest.mark.parametrize(
+    "short_pos, short_neg", [(True, False), (False, True), (True, True)], ids=["p", "n", "both"]
+)
+def test_read_pn_pair_replaces_nan_last_sample(
+    tmp_path: Path, polarities: tuple, short_pos: bool, short_neg: bool
+) -> None:
+    """A NaN last sample in either file is replaced by the sample before it (bugs 1 and 2)."""
+    pos, neg = polarities
+    pair: np.ndarray = read_pn_pair(*_write_pair(tmp_path, pos, neg, short_pos, short_neg), LEVELS)
+    assert np.all(np.isfinite(pair))
+    expected_pos: np.ndarray = _patched(pos) if short_pos else pos
+    expected_neg: np.ndarray = _patched(neg) if short_neg else neg
+    assert np.allclose(pair, ((expected_pos + expected_neg) / 2.0).T, atol=1e-6)
+
+
+def test_read_pn_pair_averages_the_polarities(tmp_path: Path) -> None:
+    """Equal and opposite polarities average to zero, and equal ones to themselves (bug 3)."""
+    wave: np.ndarray = np.random.default_rng(1).standard_normal((NPTS, len(LEVELS)))
+    pair: np.ndarray = read_pn_pair(*_write_pair(tmp_path, wave, wave, False, False), LEVELS)
+    assert np.allclose(pair, wave.T, atol=1e-6)
+    pair = read_pn_pair(*_write_pair(tmp_path, wave, -wave, False, False), LEVELS)
+    assert np.allclose(pair, 0.0, atol=1e-6)
+
+
+def test_get_clicks_is_read_pn_pair_in_reverse_level_order(tmp_path: Path, polarities: tuple) -> None:
+    """get_clicks returns read_pn_pair's rows, highest file column last."""
+    pos, neg = polarities
+    waves: np.ndarray = _read_clicks(tmp_path, pos, neg, short_pos=True, short_neg=True)
+    pair: np.ndarray = read_pn_pair(Path(tmp_path, RUN["p"]), Path(tmp_path, RUN["n"]), LEVELS)
+    assert np.array_equal(waves[:, 0, :], pair[::-1])
+
+
+def test_get_clicks_fold_averages_the_halves(tmp_path: Path, polarities: tuple) -> None:
+    """With fold, each response is the average of the two halves of read_pn_pair's row."""
+    pos, neg = polarities
+    _read_clicks(tmp_path, pos, neg, short_pos=False, short_neg=False)  # writes the files
+    waves, _tb = ABR4Reader().get_clicks(
+        Path(tmp_path), subject="", subdir="", run=RUN, sample_freq=SAMPLE_FREQ, fold=True
+    )
+    pair: np.ndarray = read_pn_pair(Path(tmp_path, RUN["p"]), Path(tmp_path, RUN["n"]), LEVELS)
+    n2: int = NPTS // 2
+    assert np.allclose(waves[:, 0, :], ((pair[:, :n2] + pair[:, n2:]) / 2.0)[::-1])
