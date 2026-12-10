@@ -9,34 +9,34 @@ Program entry point
 Main window
 -----------
 
-.. automodule:: src.pyabr3
+.. automodule:: pyabr3.pyabr_gui
 
 Parameter tree
 --------------
 
-.. automodule:: src.build_parametertree
+.. automodule:: pyabr3.build_parametertree
 
 Protocol files
 --------------
 
-.. automodule:: src.protocol_reader
+.. automodule:: pyabr3.protocol_reader
 
 Stimulus presentation thread
 ----------------------------
 
-.. automodule:: src.presenter_thread
+.. automodule:: pyabr3.presenter_thread
 
 Stimulus waveforms
 ------------------
 
-.. automodule:: src.wave_generator
+.. automodule:: pyabr3.wave_generator
 
 Sound classes
 -------------
 
-.. automodule:: src.sound
+.. automodule:: pyabr3.sound
 
 Hardware control
 ----------------
 
-.. automodule:: src.pystim3
+.. automodule:: pyabr3.pystim3

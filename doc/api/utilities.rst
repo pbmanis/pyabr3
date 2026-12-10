@@ -4,21 +4,21 @@ Utilities
 Configuration files
 -------------------
 
-.. automodule:: src.configfile
+.. automodule:: pyabr3.configfile
 
-.. automodule:: src.get_configuration
+.. automodule:: pyabr3.get_configuration
 
 Nested dictionaries
 -------------------
 
-.. automodule:: src.convert_nested_ordered_dict
+.. automodule:: pyabr3.convert_nested_ordered_dict
 
 File name patterns
 ------------------
 
-.. automodule:: src.abr_regexs
+.. automodule:: pyabr3.readers.abr_regexs
 
 Message box
 -----------
 
-.. automodule:: src.message_box
+.. automodule:: pyabr3.message_box

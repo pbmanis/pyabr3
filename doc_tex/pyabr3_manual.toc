@@ -27,19 +27,23 @@
 \contentsline {section}{\numberline {3.3}Levels that cannot be reached}{18}{section.3.3}%
 \contentsline {section}{\numberline {3.4}Protocol entries}{18}{section.3.4}%
 \contentsline {section}{\numberline {3.5}Recording}{19}{section.3.5}%
-\contentsline {chapter}{\numberline {4}On-line displays}{20}{chapter.4}%
-\contentsline {section}{\numberline {4.1}The Recording tab}{20}{section.4.1}%
-\contentsline {section}{\numberline {4.2}Status group}{21}{section.4.2}%
-\contentsline {section}{\numberline {4.3}Other tabs}{21}{section.4.3}%
-\contentsline {chapter}{\numberline {5}Viewing past data}{22}{chapter.5}%
-\contentsline {section}{\numberline {5.1}Opening files}{22}{section.5.1}%
-\contentsline {section}{\numberline {5.2}pyabr3 recordings}{22}{section.5.2}%
-\contentsline {section}{\numberline {5.3}MATLAB (ABR4) runs}{24}{section.5.3}%
-\contentsline {section}{\numberline {5.4}Threshold summaries}{26}{section.5.4}%
-\contentsline {chapter}{\numberline {6}Hardware wiring}{28}{chapter.6}%
-\contentsline {section}{\numberline {6.1}Equipment}{28}{section.6.1}%
-\contentsline {section}{\numberline {6.2}Signal paths}{28}{section.6.2}%
-\contentsline {section}{\numberline {6.3}Connections}{28}{section.6.3}%
-\contentsline {section}{\numberline {6.4}Sound delivery and recording setup}{31}{section.6.4}%
-\contentsline {section}{\numberline {6.5}Power-up and checks}{31}{section.6.5}%
-\contentsline {chapter}{Index}{33}{section*.2}%
+\contentsline {subsection}{\numberline {3.5.1}The record must fit in the buffer of the circuit}{19}{subsection.3.5.1}%
+\contentsline {paragraph}{The check.}{19}{section*.2}%
+\contentsline {paragraph}{The calculation.}{19}{section*.3}%
+\contentsline {paragraph}{When the record is too long.}{20}{section*.4}%
+\contentsline {chapter}{\numberline {4}On-line displays}{21}{chapter.4}%
+\contentsline {section}{\numberline {4.1}The Recording tab}{21}{section.4.1}%
+\contentsline {section}{\numberline {4.2}Status group}{22}{section.4.2}%
+\contentsline {section}{\numberline {4.3}Other tabs}{22}{section.4.3}%
+\contentsline {chapter}{\numberline {5}Viewing past data}{23}{chapter.5}%
+\contentsline {section}{\numberline {5.1}Opening files}{23}{section.5.1}%
+\contentsline {section}{\numberline {5.2}pyabr3 recordings}{23}{section.5.2}%
+\contentsline {section}{\numberline {5.3}MATLAB (ABR4) runs}{25}{section.5.3}%
+\contentsline {section}{\numberline {5.4}Threshold summaries}{27}{section.5.4}%
+\contentsline {chapter}{\numberline {6}Hardware wiring}{29}{chapter.6}%
+\contentsline {section}{\numberline {6.1}Equipment}{29}{section.6.1}%
+\contentsline {section}{\numberline {6.2}Signal paths}{29}{section.6.2}%
+\contentsline {section}{\numberline {6.3}Connections}{29}{section.6.3}%
+\contentsline {section}{\numberline {6.4}Sound delivery and recording setup}{32}{section.6.4}%
+\contentsline {section}{\numberline {6.5}Power-up and checks}{32}{section.6.5}%
+\contentsline {chapter}{Index}{34}{section*.5}%

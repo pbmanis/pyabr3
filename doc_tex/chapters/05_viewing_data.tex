@@ -110,9 +110,26 @@ written.}
 
 \begin{caution}
 \index{sample rate!MATLAB runs} The sample rate of a MATLAB run is not stored in its
-files. \gui{Sample rate (Hz)} is set to 100~kHz, which is correct for recent recordings.
-Older recordings may have used 50~kHz. A wrong value changes the time axis and the
-effect of the filters.
+files; it depends on the date of the run:
+
+\begin{center}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Run dated & Sample rate \\
+\midrule
+before 1 January 2022 & 100~kHz \\
+1 January 2022 to 30 December 2025 & 50~kHz \\
+from 31 December 2025 & 100~kHz \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Runs in the middle period were acquired at half rate, after a change to the
+TDT DSP circuit, but saved as if at 100~kHz. This was found by the click timing survey
+in ABRPlotting, which applies the same rule; in pyabr3 it is \file{abr4\_sample\_freq}
+in \file{pyabr3.readers}. The viewer does not apply it yet: \gui{Sample rate (Hz)} is
+set to 100~kHz, so set it to 50000 for runs dated in the middle period. A wrong value
+changes the time axis (latencies are halved or doubled) and the effect of the filters.
 \end{caution}
 
 \section{Threshold summaries}

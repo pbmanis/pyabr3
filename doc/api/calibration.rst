@@ -4,34 +4,34 @@ Calibration
 Calibration window
 ------------------
 
-.. automodule:: src.calibration.calibration_gui
+.. automodule:: pyabr3.calibration.calibration_gui
 
 Procedures
 ----------
 
-.. automodule:: src.calibration.engine
+.. automodule:: pyabr3.calibration.engine
 
 Calculations
 ------------
 
-.. automodule:: src.calibration.calc
+.. automodule:: pyabr3.calibration.calc
 
 Hardware interface
 ------------------
 
-.. automodule:: src.calibration.hardware
+.. automodule:: pyabr3.calibration.hardware
 
 Calibration file chooser
 ------------------------
 
-.. automodule:: src.calibration.cal_chooser
+.. automodule:: pyabr3.calibration.cal_chooser
 
 Calibration display
 -------------------
 
-.. automodule:: src.calibration.cal_display
+.. automodule:: pyabr3.calibration.cal_display
 
 Reading calibration files
 -------------------------
 
-.. automodule:: src.read_calibration
+.. automodule:: pyabr3.read_calibration

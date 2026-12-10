@@ -49,27 +49,31 @@
 \indexentry{protocol entries|hyperpage}{18}
 \indexentry{recording length|hyperpage}{19}
 \indexentry{sample rate|hyperpage}{19}
-\indexentry{on-line displays|hyperpage}{20}
-\indexentry{Recording tab|hyperpage}{20}
-\indexentry{running average|hyperpage}{20}
-\indexentry{axis labels|hyperpage}{20}
-\indexentry{Status group|hyperpage}{21}
-\indexentry{Preview tab|hyperpage}{21}
-\indexentry{Calibration tab|hyperpage}{21}
-\indexentry{data viewer|hyperpage}{22}
-\indexentry{recordings!viewing|hyperpage}{22}
-\indexentry{amplifier gain|hyperpage}{24}
-\indexentry{standard deviation|hyperpage}{24}
-\indexentry{ABR4!viewing runs|hyperpage}{24}
-\indexentry{MATLAB runs|hyperpage}{24}
-\indexentry{sample rate!MATLAB runs|hyperpage}{26}
-\indexentry{thresholds!summary files|hyperpage}{26}
-\indexentry{hardware|hyperpage}{28}
-\indexentry{wiring|hyperpage}{28}
-\indexentry{equipment|hyperpage}{28}
-\indexentry{NI 6371|hyperpage}{28}
-\indexentry{RP2.1|hyperpage}{28}
-\indexentry{PA5|hyperpage}{28}
-\indexentry{RZ5D|hyperpage}{28}
-\indexentry{signal paths|hyperpage}{28}
-\indexentry{power-up|hyperpage}{31}
+\indexentry{buffer|hyperpage}{19}
+\indexentry{SerStore|hyperpage}{19}
+\indexentry{recording does not fit|hyperpage}{19}
+\indexentry{wave\_duration|hyperpage}{19}
+\indexentry{on-line displays|hyperpage}{21}
+\indexentry{Recording tab|hyperpage}{21}
+\indexentry{running average|hyperpage}{21}
+\indexentry{axis labels|hyperpage}{21}
+\indexentry{Status group|hyperpage}{22}
+\indexentry{Preview tab|hyperpage}{22}
+\indexentry{Calibration tab|hyperpage}{22}
+\indexentry{data viewer|hyperpage}{23}
+\indexentry{recordings!viewing|hyperpage}{23}
+\indexentry{amplifier gain|hyperpage}{25}
+\indexentry{standard deviation|hyperpage}{25}
+\indexentry{ABR4!viewing runs|hyperpage}{25}
+\indexentry{MATLAB runs|hyperpage}{25}
+\indexentry{sample rate!MATLAB runs|hyperpage}{27}
+\indexentry{thresholds!summary files|hyperpage}{27}
+\indexentry{hardware|hyperpage}{29}
+\indexentry{wiring|hyperpage}{29}
+\indexentry{equipment|hyperpage}{29}
+\indexentry{NI 6371|hyperpage}{29}
+\indexentry{RP2.1|hyperpage}{29}
+\indexentry{PA5|hyperpage}{29}
+\indexentry{RZ5D|hyperpage}{29}
+\indexentry{signal paths|hyperpage}{29}
+\indexentry{power-up|hyperpage}{32}

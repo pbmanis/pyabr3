@@ -319,7 +319,9 @@ dictionary:
 Key & Contents \\
 \midrule
 \key{data} & The recorded trace, in volts at the amplifier output \\
-\key{record\_frequency} & A/D sample rate, Hz \\
+\key{record\_frequency} & A/D sample rate, Hz. Files written from December 2024 to
+  December 2026 hold \file{None}; they were recorded at 24414.0625~Hz, which the readers
+  assume (checked against the 60~Hz mains hum in the recordings) \\
 \key{subject\_data} & The \gui{Subject Data} fields \\
 \key{protocol} & The protocol as used \\
 \key{stimuli} & Levels, frequencies and attenuations of every stimulus. The waveforms
