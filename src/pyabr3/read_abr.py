@@ -27,6 +27,7 @@ from pyabr3.readers import parse_ages as PA
 from pyabr3 import read_abr4 as read_abr4
 from pyabr3 import read_calibration as read_calibration
 import pyabr3.readers.abr_regexs as REX
+from pyabr3.readers import find_runs
 
 
 use_matplotlib = True
@@ -58,7 +59,10 @@ def plot_click_stack(
         raise ValueError("Must provide either an axis or a pdf file")
 
     print("Click file: ", filename)
-    pfiles = list(Path(filename).glob("*_click_*.p"))
+    # sorted: glob returns files in the file system's own order, which is not guaranteed
+    # to be by name (it differs between file systems, e.g. on network shares or Windows), and
+    # read_and_average_abr_files reads the series of the file given, so [0] must be series 000.
+    pfiles = sorted(Path(filename).glob("*_click_*.p"))
     if len(pfiles) > 0:
         AR.read_and_average_abr_files(
             filename=str(pfiles[0]), high_pass_filter=HPF, maxdur=maxdur, pdf=pdf
@@ -109,7 +113,10 @@ def do_directory(
                     )
                 elif fname.startswith("Interleaved"):
                     print("Interleaved file: ", f)
-                    files = list(Path(f).glob("*.p"))
+                    # sorted: glob returns files in the file system's own order, which is not guaranteed
+                    # to be by name (it differs between file systems, e.g. on network shares or Windows), and
+                    # read_and_average_abr_files reads the series of the file given, so [0] must be series 000.
+                    files = sorted(Path(f).glob("*.p"))
                     print(f, "\n     # interleaved files: ", len(files))
 
                     AR.read_and_average_abr_files(
@@ -221,7 +228,10 @@ def get_analyzed_click_data(
     scale: float = 1.0,
     invert: bool = False,
 ):
-    pfiles = list(Path(filename).glob("*_click_*.p"))
+    # sorted: glob returns files in the file system's own order, which is not guaranteed
+    # to be by name (it differs between file systems, e.g. on network shares or Windows), and
+    # read_and_average_abr_files reads the series of the file given, so [0] must be series 000.
+    pfiles = sorted(Path(filename).glob("*_click_*.p"))
     # f, ax = mpl.subplots(1, 1)  # for a quick view of the data
     if len(pfiles) > 0:
         waves, tb, metadata = AR.read_and_average_abr_files(
@@ -308,7 +318,10 @@ def get_analyzed_tone_data(
     scale: float = 1.0,
     invert: bool = False,
 ):
-    pfiles = list(Path(filename).glob("*_interleaved_plateau_*.p"))
+    # sorted: glob returns files in the file system's own order, which is not guaranteed
+    # to be by name (it differs between file systems, e.g. on network shares or Windows), and
+    # read_and_average_abr_files reads the series of the file given, so [0] must be series 000.
+    pfiles = sorted(Path(filename).glob("*_interleaved_plateau_*.p"))
     # print("pfiles: ", len(pfiles))
     if len(pfiles) > 0:
         waves, tb, metadata = AR.read_and_average_abr_files(
@@ -1216,7 +1229,10 @@ def stuffs(filename, sub, directory_name, HPF, maxdur):
     if fname.startswith("Tone"):
 
         print("Tone file: ", filename)
-        pfiles = list(Path(filename).glob("*_Interleaved_plateau_*.p"))
+        # sorted: glob returns files in the file system's own order, which is not guaranteed
+        # to be by name (it differs between file systems, e.g. on network shares or Windows), and
+        # read_and_average_abr_files reads the series of the file given, so [0] must be series 000.
+        pfiles = sorted(Path(filename).glob("*_Interleaved_plateau_*.p"))
         if len(pfiles) > 0:
             waves, tb, metadata = AR.read_and_average_abr_files(
                 filename=str(pfiles[0]), high_pass_filter=HPF, maxdur=maxdur, pdf=None
@@ -1235,7 +1251,10 @@ def stuffs(filename, sub, directory_name, HPF, maxdur):
     elif fname.lower().startswith("interleaved"):
 
         print("Interleaved file: ", filename)
-        files = list(Path(filename).glob("*.p"))
+        # sorted: glob returns files in the file system's own order, which is not guaranteed
+        # to be by name (it differs between file systems, e.g. on network shares or Windows), and
+        # read_and_average_abr_files reads the series of the file given, so [0] must be series 000.
+        files = sorted(Path(filename).glob("*.p"))
         print(filename, "\n     # interleaved files: ", len(files))
         HPF = 300.0
 
@@ -2121,140 +2140,44 @@ def find_files_for_subject(
     Return the list of files for the requested stimulus type, and the
     directory that holds those files.
     If there is not match, we return None
+
+    The runs are found by pyabr3.readers.find_runs; this function turns them into the
+    entries the analysis here uses ({"datetime", "subject", "name", "filename", "datatype"}).
+    "filename" is the run's folder for runs in a subfolder, and each "-n" file for ABR4 runs
+    at the subject level.
+
+    Bugs (fixed 2026-12-09):
+
+    1. The default subj_data had a "Tones" key, but ABR4 tones at the subject level were
+       added to subj_data["Tone"], so subjects with such tones raised KeyError. Now all ABR4
+       tone runs go in "Tones" (the key do_tone_map_analysis reads), and missing keys are added.
+    2. Only a tone folder named "Tones" was searched, so ABR4 tones in "Tone" (the Reggie
+       data) were missed. find_runs searches both (and "Click"/"Clicks", "interleaved_plateau*").
+    3. "subject" was matched against the file name for runs at the subject level and in
+       "Tone", so it was None; it now comes from the subject folder name.
+
+    The search itself moved to pyabr3/readers/runs.py (tests/test_find_runs.py).
     """
-
-    filenames = list(
-        Path(dataset).glob("*")
-    )  # find all of the files and directories in this subject directory
-    filenames = [fn for fn in filenames if not fn.name.startswith(".")]  # clean out .DS_Store, etc.
-    # print("Top level fns: ", filenames)
-    # these are possible directories in the subject directory
-    # the data may be at the top level (common for older ABR4 datasets)
-    # or they may be in these subdirectories. We will find out by looking at the
-    # files in the subject directory.
-
-    # dirs = ["click", "tone", "interleaved_plateau"]
-    # if requested_stimulus_type not in dirs:
-    #     raise ValueError(f"Requested stimulus type {requested_stimulus_type} not recognized")
+    keys = {"click": "Click", "tone": "Tones", "interleaved_plateau": "Interleaved_plateau"}
     if subj_data is None:
         subj_data = {"Click": [], "Tones": [], "Interleaved_plateau": []}
-    for filename in filenames:
-        # print("filename: ", filename)
-        if filename.name in [
-            "Click",
-            "Tones",
-            "interleaved_plateau",
-            "Interleaved_plateau",
-            "Interleaved_plateau_High",
-        ]:
-            short_name = Path(filename.parent).name
+    dataset = Path(dataset)
+    for run in find_runs(dataset):
+        if run.folder == dataset:  # ABR4 files at the subject level: one entry per -n file
+            filenames = [f for f in run.files if REX.re_click_file.match(f.name) or REX.re_tone_file.match(f.name)]
         else:
-            short_name = filename.name
-
-        m_subject = REX.re_subject.match(short_name)
-        if m_subject is not None:
-            subject = m_subject["subject"]
-        else:
-            subject = None
-        # abr4 clicks in the main directory
-        m_click = REX.re_click_file.match(filename.name)
-        if m_click is not None and filename.is_file():
+            filenames = [run.folder]
+        for filename in filenames:
             dset = {
-                "datetime": m_click["datetime"],
-                "subject": subject,
-                "name": filename.parent.name,
+                "datetime": run.run_id if run.datatype == "ABR4" else run.date.isoformat(),
+                "subject": run.subject,
+                "name": dataset.name,
                 "filename": filename,
-                "datatype": "ABR4",
+                "datatype": run.datatype,
             }
-            if dset not in subj_data["Click"]:
-                subj_data["Click"].append(dset)
-
-        # abr4 tones in the main directory
-        m_tone = REX.re_tone_file.match(filename.name)
-        if m_tone is not None and filename.is_file():
-            dset = {
-                "datetime": m_tone["datetime"],
-                "subject": subject,
-                "name": filename.parent.name,
-                "filename": filename,
-                "datatype": "ABR4",
-            }
-            if dset not in subj_data["Tone"]:
-                subj_data["Tone"].append(dset)
-
-        # subdirectory with Click name - either ABR4 or pyabr3
-        if filename.name == "Click" and filename.is_dir():
-            # first check for ABR4 files
-            click_files = filename.glob("*.txt")
-            for cf in click_files:
-                m_click = REX.re_click_file.match(cf.name)
-                if m_click is None:
-                    continue
-                dset = {
-                    "datetime": m_click["datetime"],
-                    "subject": subject,
-                    "name": filename.parent.name,
-                    "filename": filename,
-                    "datatype": "ABR4",
-                }
-                if dset not in subj_data["Click"]:
-                    subj_data["Click"].append(dset)
-
-            # next check for pyabr3 files
-            click_files = filename.glob("*.p")
-            for i, cf in enumerate(click_files):
-                m_click = REX.re_pyabr3_click_file.match(cf.name)
-                if m_click is None:
-                    continue
-                dset = {
-                    "datetime": m_click["datetime"],
-                    "subject": subject,
-                    "name": filename.parent.name,
-                    "filename": filename,
-                    "datatype": "pyabr3",
-                }
-                if dset not in subj_data["Click"]:
-                    subj_data["Click"].append(dset)
-
-        # Tones in a Tone subdirectory
-        if filename.name == "Tones" and filename.is_dir():
-            tone_files = filename.glob("*.txt")
-            for tone_file in tone_files:
-                m_tone = REX.re_tone_file.match(tone_file.name)
-                if m_tone is None:
-                    continue
-                dset = {
-                    "datetime": m_tone["datetime"],
-                    "subject": subject,
-                    "name": filename.parent.name,
-                    "filename": filename,
-                    "datatype": "ABR4",
-                }
-                if dset not in subj_data["Tones"]:
-                    subj_data["Tones"].append(dset)
-
-        # next check for pyabr3 files
-        if (
-            filename.name.startswith(("Interleaved_plateau", "interleaved_plateau"))
-            and filename.is_dir()
-        ):
-            tone_files = filename.glob("*.p")
-            # print("tone files: ", filename, list(tone_files))
-            for i, tone_file in enumerate(tone_files):
-                m_tone = REX.re_pyabr3_interleaved_tone_file.match(tone_file.name)
-                # print(tone_file.name, m_tone["datetime"], m_tone["serial"])
-                if m_tone is None:
-                    continue
-                dset = {
-                    "datetime": m_tone["datetime"],
-                    "subject": subject,
-                    "name": filename.parent.name,
-                    "filename": filename,
-                    "datatype": "pyabr3",
-                }
-                if dset not in subj_data["Interleaved_plateau"]:
-                    subj_data["Interleaved_plateau"].append(dset)
-
+            entries = subj_data.setdefault(keys[run.stimulus], [])
+            if dset not in entries:
+                entries.append(dset)
     return subj_data
 
 
