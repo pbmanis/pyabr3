@@ -16,9 +16,9 @@ import scipy.signal
 from matplotlib import colors as colors
 from matplotlib import pyplot as mpl
 
-import src.sound as sound  # for waveform generation
-import src.PySounds as PySounds  # for access to hardware
-import src.pystim3 as pystim3
+import pyabr3.sound as sound  # for waveform generation
+import pyabr3.PySounds as PySounds  # for access to hardware
+import pyabr3.pystim3 as pystim3
 
 from nidaq import cheader
 

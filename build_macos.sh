@@ -10,7 +10,8 @@
 # "make pdf" in doc_tex/.
 #
 # --paths . is needed because this directory contains an __init__.py, which otherwise
-# makes PyInstaller search for src/ from a higher level.
+# makes PyInstaller search for nidaq/ from a higher level. --paths src is where the
+# pyabr3 package is (src layout).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -28,6 +29,7 @@ uv run --locked --group build pyinstaller \
     --distpath dist/macos \
     --workpath build/macos \
     --paths . \
+    --paths src \
     --add-data config:config \
     --add-data protocols:protocols \
     --add-data calfiles:calfiles \

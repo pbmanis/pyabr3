@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 import pyqtgraph as pg
 
-from src.viewer import abr_files, bic_files, bic_viewer
+from pyabr3.viewer import abr_files, bic_files, bic_viewer
 
 RATE = 24414.0625  # RP2.1 sample rate
 DELAY = 0.005

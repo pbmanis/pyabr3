@@ -1,19 +1,13 @@
 [project]
 name = "pyabr3"
-dynamic = ["version"]  # from __version__ in src/__init__.py
+dynamic = ["version"]  # from __version__ in src/pyabr3/__init__.py
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
 dependencies = [
-    # development utilities and general tools
-    "black>=24.8",
+    # general tools
     "Pint>=0.24",
-    "isort>=5.13.2",
-    "mypy>=1.13",
-    "pytest>=8.4.1",
     # Specific requirements
-    "nidaqmx",
-    "tdtpy; sys_platform == 'win32'",
     "matplotlib>=3.10.1",
     "pandas",
     "seaborn",
@@ -27,20 +21,36 @@ dependencies = [
     "scikit-learn>=1.4.2",
     "kneed",
     "lmfit",
-    "pyaudio",  # this might have to be done manually
-    "sounddevice>=0.5.2",
-    # get pyaudio win-amd64.whl file from https://www.lfd.uci.edu/~gohlke/pythonlibs/
-    # make a downloads file in pysounds, and put it in the downloads directory
-    # 11/2024: Gohlke's site is permanently down. 
-    # 11/2024: It looks like a precompiled windows version is available for python3.13 on PyPI.
-    # so, this should work.
     "pyqt6>=6.7",
     "pyqt6-sip>=13.8",
     "pyqtgraph>=0.13.7",
     "pylibrary @ git+https://github.com/pbmanis/pylibrary.git@main"
 ]
 
+[project.optional-dependencies]
+# Needed to acquire data (the GUI imports pyaudio), not to read it with pyabr3.readers.
+# Install with: pip install "pyabr3[acquisition]" or uv sync --extra acquisition.
+acquisition = [
+    "nidaqmx",
+    "tdtpy; sys_platform == 'win32'",
+    "pyaudio",  # this might have to be done manually
+    "sounddevice>=0.5.2",
+    # get pyaudio win-amd64.whl file from https://www.lfd.uci.edu/~gohlke/pythonlibs/
+    # make a downloads file in pysounds, and put it in the downloads directory
+    # 11/2024: Gohlke's site is permanently down.
+    # 11/2024: It looks like a precompiled windows version is available for python3.13 on PyPI.
+    # so, this should work.
+]
+
 [dependency-groups]
+# uv installs "dev" by default (uv sync, uv run), so this repository's environment has the
+# acquisition libraries; programs that install pyabr3 as a dependency do not get them.
+dev = [
+    "pyabr3[acquisition]",
+    "ruff==0.17.6",  # linter and formatter (replaces black and isort)
+    "mypy>=1.13",
+    "pytest>=8.4.1",
+]
 build = ["pyinstaller>=6.0"]
 docs = ["sphinx>=8.0", "sphinx-rtd-theme>=3.0"]
 
@@ -51,7 +61,7 @@ build-backend = "pdm.backend"
 
 [tool.pdm.version]
 source = "file"
-path = "src/__init__.py"
+path = "src/pyabr3/__init__.py"
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -71,8 +81,17 @@ testpaths = [
     "tests/test_acquire_sweep.py",
     "tests/test_recording_length.py",
     "tests/test_library_symbols.py",
+    "tests/test_readers_import.py",
+    "tests/test_read_abr4.py",
+    "tests/test_paths.py",
     ]
 
+
+[tool.uv]
+# The version is read from src/pyabr3/__init__.py when the package is built, so uv must
+# reinstall pyabr3 when that file changes, or the installed version stays old
+# (tests/test_viewer.py::test_version_comes_from_the_package).
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/pyabr3/__init__.py" }]
 
 [tool.uv.sources]
 tdtpy = { path = "tdtpy", editable = true }

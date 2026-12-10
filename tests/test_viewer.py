@@ -16,7 +16,7 @@ import numpy as np
 import pytest
 import pyqtgraph as pg
 
-from src.viewer import abr_files, data_viewer
+from pyabr3.viewer import abr_files, data_viewer
 
 RATE = 97656.25
 DATE = "2024-11-13"
@@ -602,7 +602,7 @@ def test_text_file_that_is_not_from_matlab_is_reported(viewer, tmp_path):
 
 
 def test_pyabr3_opens_the_viewer_and_shows_the_file_dialog(qapp, monkeypatch):
-    from src.pyabr3 import PyABR
+    from pyabr3.pyabr_gui import PyABR
 
     calls = []
     monkeypatch.setattr(data_viewer.DataViewer, "open_file_dialog", lambda self: calls.append(1))
@@ -617,6 +617,10 @@ def test_pyabr3_opens_the_viewer_and_shows_the_file_dialog(qapp, monkeypatch):
 
 
 def test_version_comes_from_the_package():
-    import src
+    """The installed package's version is the one in src/pyabr3/__init__.py
+    ([tool.pdm.version] in pyproject.toml), so it is not repeated here."""
+    from importlib.metadata import version
 
-    assert src.__version__ == "0.4.1"
+    import pyabr3
+
+    assert pyabr3.__version__ == version("pyabr3")

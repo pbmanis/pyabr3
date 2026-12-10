@@ -27,7 +27,7 @@ import numpy as np
 import pytest
 from pyqtgraph import configfile
 
-from src import convert_nested_ordered_dict, read_calibration, wave_generator
+from pyabr3 import convert_nested_ordered_dict, read_calibration, wave_generator
 
 BASELINE = Path(__file__).with_name("freefield_baseline.json")
 CALFILE = Path(REPO, "calfiles", "frequency_MF1.cal")
@@ -107,7 +107,7 @@ def test_freefield_waves_unchanged(name, current, expected):
 
 
 def test_mode_defaults_to_freefield_without_changing_protocol():
-    from src import protocol_reader
+    from pyabr3 import protocol_reader
 
     protocol = load_protocol("clickIO.cfg")
     before = json.dumps(protocol, sort_keys=True, default=str)
@@ -117,7 +117,7 @@ def test_mode_defaults_to_freefield_without_changing_protocol():
 
 
 def test_existing_protocol_reads_unchanged(monkeypatch):
-    from src import protocol_reader
+    from pyabr3 import protocol_reader
 
     monkeypatch.chdir(REPO)  # read_protocol reads protocols/ relative to the working directory
     reader = protocol_reader.ProtocolReader(None)
@@ -127,13 +127,13 @@ def test_existing_protocol_reads_unchanged(monkeypatch):
 
 @pytest.mark.parametrize("mode", ["freefield", "monaural_left", "monaural_right", "binaural", "bic_interleaved"])
 def test_known_modes_accepted(mode):
-    from src import protocol_reader
+    from pyabr3 import protocol_reader
 
     assert protocol_reader.get_mode({"stimuli": {"mode": mode}}) == mode
 
 
 def test_unknown_mode_rejected():
-    from src import protocol_reader
+    from pyabr3 import protocol_reader
 
     with pytest.raises(ValueError, match="Unknown stimulus mode"):
         protocol_reader.get_mode({"stimuli": {"mode": "stereo"}})

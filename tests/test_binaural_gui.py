@@ -20,8 +20,8 @@ sys.path.insert(0, str(REPO))
 import pytest
 import pyqtgraph as pg
 
-from src import protocol_reader, pyabr3
-from src.build_parametertree import build_parametertree
+from pyabr3 import protocol_reader, pyabr_gui
+from pyabr3.build_parametertree import build_parametertree
 
 CALFILE = Path(REPO, "calfiles", "frequency_MF1.cal")
 
@@ -92,11 +92,11 @@ def test_the_existing_fields_are_unchanged(tree):
 def test_calibration_labels_name_the_files_of_the_paths(tree):
     _, ptreedata = tree
     app = SimpleNamespace(ptreedata=ptreedata, calfile=Path("cal/frequency_MF1.cal"), calfile_right=None)
-    pyabr3.PyABR.update_calibration_labels(app)
+    pyabr_gui.PyABR.update_calibration_labels(app)
     assert ptreedata.child("Calibration", "Left (free-field) path").value() == "frequency_MF1.cal"
     assert ptreedata.child("Calibration", "Right path").value() == "same as left"
     app.calfile_right = Path("cal/frequency_ES1.cal")
-    pyabr3.PyABR.update_calibration_labels(app)
+    pyabr_gui.PyABR.update_calibration_labels(app)
     assert ptreedata.child("Calibration", "Right path").value() == "frequency_ES1.cal"
 
 
@@ -123,9 +123,9 @@ def right_cal_app(chosen):
 
 
 def test_right_calibration_is_chosen_and_given_to_the_wave_generator(monkeypatch):
-    monkeypatch.setattr(pyabr3.cal_chooser, "choose_calibration_file", lambda *a, **k: CALFILE)
+    monkeypatch.setattr(pyabr_gui.cal_chooser, "choose_calibration_file", lambda *a, **k: CALFILE)
     app = right_cal_app(CALFILE)
-    pyabr3.PyABR.load_right_cal_file(app)
+    pyabr_gui.PyABR.load_right_cal_file(app)
     assert app.calfile_right == CALFILE
     assert app.caldata_right is not None
     assert app.WG.caldata_right is app.caldata_right
@@ -134,9 +134,9 @@ def test_right_calibration_is_chosen_and_given_to_the_wave_generator(monkeypatch
 
 
 def test_cancelling_the_right_calibration_dialog_changes_nothing(monkeypatch):
-    monkeypatch.setattr(pyabr3.cal_chooser, "choose_calibration_file", lambda *a, **k: None)
+    monkeypatch.setattr(pyabr_gui.cal_chooser, "choose_calibration_file", lambda *a, **k: None)
     app = right_cal_app(None)
-    pyabr3.PyABR.load_right_cal_file(app)
+    pyabr_gui.PyABR.load_right_cal_file(app)
     assert app.calfile_right is None and app.WG.caldata_right is None
 
 
@@ -144,9 +144,9 @@ def test_unreadable_right_calibration_is_reported_and_not_used(monkeypatch, tmp_
     bad = tmp_path / "frequency_bad.cal"
     bad.write_text("not a calibration")
     messages = []
-    monkeypatch.setattr(pyabr3.cal_chooser, "choose_calibration_file", lambda *a, **k: bad)
-    monkeypatch.setattr(pyabr3.MBox, "MessageBox", lambda message, title="": messages.append(message))
+    monkeypatch.setattr(pyabr_gui.cal_chooser, "choose_calibration_file", lambda *a, **k: bad)
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": messages.append(message))
     app = right_cal_app(bad)
-    pyabr3.PyABR.load_right_cal_file(app)
+    pyabr_gui.PyABR.load_right_cal_file(app)
     assert app.calfile_right is None and app.WG.caldata_right is None
     assert "frequency_bad.cal" in messages[0]

@@ -19,7 +19,7 @@ sys.path.insert(0, str(REPO))
 import numpy as np
 import pytest
 
-from src import pyabr3, pystim3
+from pyabr3 import pyabr_gui, pystim3
 
 FS = 24414.0625
 
@@ -149,4 +149,4 @@ def test_the_longest_waveform_of_a_protocol_is_the_one_that_sets_the_record():
             "c": {"sound": np.zeros(100000), "rate": 500000.0},
         }
     )
-    assert pyabr3.PyABR.longest_waveform_duration(app) == pytest.approx(1.2)
+    assert pyabr_gui.PyABR.longest_waveform_duration(app) == pytest.approx(1.2)

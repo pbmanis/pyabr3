@@ -24,7 +24,7 @@ import numpy as np
 import pyqtgraph as pg
 import pytest
 
-from src import pystim3
+from pyabr3 import pystim3
 
 N = 1024
 RATE = 1e5  # A/D rate, so a sweep takes about 10 ms
@@ -249,7 +249,7 @@ def test_calibration_circuit_is_not_checked_for_the_abr_tags(tmp_path):
 def test_a_circuit_error_stops_the_presenter_and_reports_it():
     import threading
 
-    from src import presenter_thread
+    from pyabr3 import presenter_thread
 
     class Failing:
         def play_sound(self, *args, **kwargs):
@@ -276,12 +276,12 @@ def test_a_circuit_error_stops_the_presenter_and_reports_it():
 
 
 def test_the_window_stops_and_shows_the_circuit_error(monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     events = []
-    monkeypatch.setattr(pyabr3.MBox, "MessageBox", lambda message, title="": events.append(("box", message, title)))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": events.append(("box", message, title)))
     app = SimpleNamespace(stop=lambda: events.append(("stop",)))
-    pyabr3.PyABR.hardware_error(app, "the circuit is wrong")
+    pyabr_gui.PyABR.hardware_error(app, "the circuit is wrong")
     assert events == [("stop",), ("box", "the circuit is wrong", "Hardware")]
 
 
@@ -461,7 +461,7 @@ class SometimesBad:
 
 
 def presenter_with(sound):
-    from src import presenter_thread
+    from pyabr3 import presenter_thread
 
     wave = {("click", 80.0, 0): {"sound": np.zeros(10), "attenuation": [10.0]}}
     protocol = {"stimuli": {"nreps": 2, "stimulus_period": 0.0}}
@@ -514,7 +514,7 @@ def test_the_repeat_count_starts_again_with_each_run():
 
 
 def update_abr_app(summed_length, expected):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     events = []
     app = SimpleNamespace(
@@ -524,19 +524,19 @@ def update_abr_app(summed_length, expected):
         stop=lambda: events.append("stop"),
         events=events,
     )
-    app.sweep_length_error = lambda got, want: pyabr3.PyABR.sweep_length_error(app, got, want)
+    app.sweep_length_error = lambda got, want: pyabr_gui.PyABR.sweep_length_error(app, got, want)
     return app
 
 
 def test_a_sweep_of_the_wrong_length_stops_the_acquisition_with_a_message(monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     messages = []
-    monkeypatch.setattr(pyabr3.MBox, "MessageBox", lambda message, title="": messages.append(message))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": messages.append(message))
     app = update_abr_app(summed_length=100, expected=100)
     for length in (90, 110):  # short and long: neither is padded or cut
         app.events.clear()
-        result = pyabr3.PyABR.update_ABR(app, np.array([np.ones(length), np.ones(length)]), 0, 1)
+        result = pyabr_gui.PyABR.update_ABR(app, np.array([np.ones(length), np.ones(length)]), 0, 1)
         assert result is False
         assert app.events == ["stop"]
     assert f"A sweep has 110 samples, but 100 were expected" in messages[-1]
@@ -544,12 +544,12 @@ def test_a_sweep_of_the_wrong_length_stops_the_acquisition_with_a_message(monkey
 
 
 def test_an_empty_sweep_is_an_error_too(monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     messages = []
-    monkeypatch.setattr(pyabr3.MBox, "MessageBox", lambda message, title="": messages.append(message))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda message, title="": messages.append(message))
     app = update_abr_app(summed_length=100, expected=100)
-    assert pyabr3.PyABR.update_ABR(app, np.array([np.zeros(0), np.zeros(0)]), 0, 1) is False
+    assert pyabr_gui.PyABR.update_ABR(app, np.array([np.zeros(0), np.zeros(0)]), 0, 1) is False
     assert app.events == ["stop"]
     assert "0 samples, but 100 were expected" in messages[0]
 

@@ -27,9 +27,9 @@ import pytest
 import pyqtgraph as pg
 import scipy.io
 
-from src import read_calibration
-from src.calibration import cal_chooser, cal_display, calc, calibration_gui, engine
-from src.calibration.hardware import (
+from pyabr3 import read_calibration
+from pyabr3.calibration import cal_chooser, cal_display, calc, calibration_gui, engine
+from pyabr3.calibration.hardware import (
     CalibrationError,
     CalibrationStopped,
     MockCalibrationHardware,
@@ -806,7 +806,7 @@ def test_display_says_when_there_is_no_check_and_clears_the_previous_one(qapp, t
 
 
 def test_pyabr3_has_calibrate_button():
-    from src.build_parametertree import build_parametertree
+    from pyabr3.build_parametertree import build_parametertree
 
     _, tree = build_parametertree(["p.cfg"], "p.cfg", stimuli={"wave_duration": 1.0})
     assert tree.child("Actions", "Calibrate").type() == "action"
@@ -824,7 +824,7 @@ def pyabr_stub(hardware, running=False):
 
 
 def test_pyabr3_opens_one_window_and_uses_mock_without_rp21(qapp):
-    from src.pyabr3 import PyABR
+    from pyabr3.pyabr_gui import PyABR
 
     stub = pyabr_stub(["Soundcard"])
     PyABR.open_calibration(stub)
@@ -836,7 +836,7 @@ def test_pyabr3_opens_one_window_and_uses_mock_without_rp21(qapp):
 
 
 def test_pyabr3_uses_its_own_hardware_connection_on_the_rig(qapp):
-    from src.pyabr3 import PyABR
+    from pyabr3.pyabr_gui import PyABR
 
     stub = pyabr_stub(["NIDAQ", "RP21", "PA5"])
     PyABR.open_calibration(stub)
@@ -847,12 +847,12 @@ def test_pyabr3_uses_its_own_hardware_connection_on_the_rig(qapp):
 
 
 def test_pyabr3_refuses_calibration_during_acquisition(qapp, monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     messages = []
-    monkeypatch.setattr(pyabr3.MBox, "MessageBox", lambda *a, **k: messages.append(a))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda *a, **k: messages.append(a))
     stub = pyabr_stub(["NIDAQ", "RP21", "PA5"], running=True)
-    pyabr3.PyABR.open_calibration(stub)
+    pyabr_gui.PyABR.open_calibration(stub)
     assert stub.cal_window is None
     assert len(messages) == 1
 
@@ -872,13 +872,13 @@ def cal_stub(tmp_path):
 
 
 def test_pyabr3_uses_the_chosen_calibration_for_stimuli(tmp_path, monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     monkeypatch.setattr(
-        pyabr3.cal_chooser, "choose_calibration_file", lambda *a, **k: REAL_FREQUENCY_CAL
+        pyabr_gui.cal_chooser, "choose_calibration_file", lambda *a, **k: REAL_FREQUENCY_CAL
     )
     stub = cal_stub(tmp_path)
-    pyabr3.PyABR.load_cal_file(stub)
+    pyabr_gui.PyABR.load_cal_file(stub)
     assert stub.calfile == REAL_FREQUENCY_CAL
     assert stub.shown == [(REAL_FREQUENCY_CAL, stub.caldata)]
     assert stub.raised == [1]
@@ -887,27 +887,27 @@ def test_pyabr3_uses_the_chosen_calibration_for_stimuli(tmp_path, monkeypatch):
 
 
 def test_pyabr3_keeps_its_calibration_when_the_chosen_file_cannot_be_read(tmp_path, monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
     bad = tmp_path / "frequency_old.cal"
     bad.write_bytes(b"not a calibration")
-    monkeypatch.setattr(pyabr3.cal_chooser, "choose_calibration_file", lambda *a, **k: bad)
+    monkeypatch.setattr(pyabr_gui.cal_chooser, "choose_calibration_file", lambda *a, **k: bad)
     messages = []
-    monkeypatch.setattr(pyabr3.MBox, "MessageBox", lambda *a, **k: messages.append(a))
+    monkeypatch.setattr(pyabr_gui.MBox, "MessageBox", lambda *a, **k: messages.append(a))
     stub = cal_stub(tmp_path)
     original = stub.calfile
-    pyabr3.PyABR.load_cal_file(stub)
+    pyabr_gui.PyABR.load_cal_file(stub)
     assert len(messages) == 1
     assert stub.calfile == original and stub.caldata == "old" and stub.WG.caldata == "old"
     assert stub.raised == []
 
 
 def test_pyabr3_keeps_its_calibration_when_chooser_is_cancelled(tmp_path, monkeypatch):
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
-    monkeypatch.setattr(pyabr3.cal_chooser, "choose_calibration_file", lambda *a, **k: None)
+    monkeypatch.setattr(pyabr_gui.cal_chooser, "choose_calibration_file", lambda *a, **k: None)
     stub = cal_stub(tmp_path)
-    pyabr3.PyABR.load_cal_file(stub)
+    pyabr_gui.PyABR.load_cal_file(stub)
     assert stub.caldata == "old" and stub.WG.caldata == "old"
 
 
@@ -915,16 +915,16 @@ def test_pyabr3_button_press_runs_its_action_once(qapp, monkeypatch):
     """Builds the real pyabr3 window with the test configuration and a stored calibration."""
     import atexit
 
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
-    real_read = pyabr3.read_calibration.get_calibration_data
+    real_read = pyabr_gui.read_calibration.get_calibration_data
     monkeypatch.setattr(
-        pyabr3.read_calibration, "get_calibration_data", lambda fn: real_read(REAL_FREQUENCY_CAL)
+        pyabr_gui.read_calibration, "get_calibration_data", lambda fn: real_read(REAL_FREQUENCY_CAL)
     )
     calls = []
-    monkeypatch.setattr(pyabr3.PyABR, "new_filename", lambda self: calls.append(1))
+    monkeypatch.setattr(pyabr_gui.PyABR, "new_filename", lambda self: calls.append(1))
     monkeypatch.chdir(REPO)
-    prog = pyabr3.PyABR("test")
+    prog = pyabr_gui.PyABR("test")
     atexit.unregister(prog.quit)
     prog.ptreedata.child("Actions", "New Filename").activate()
     qapp.processEvents()
@@ -932,15 +932,15 @@ def test_pyabr3_button_press_runs_its_action_once(qapp, monkeypatch):
     prog.win.close()
 
 
-def test_pyabr3_test_config_starts_without_the_rig_calibration_file(qapp, monkeypatch):
+def test_pyabr3_test_config_starts_without_the_rig_calibration_file(qapp, monkeypatch, tmp_path):
     import atexit
 
-    from src import pyabr3
+    from pyabr3 import pyabr_gui
 
-    monkeypatch.chdir(REPO)
-    prog = pyabr3.PyABR("test")
+    monkeypatch.chdir(tmp_path)  # config/, protocols/ and calfiles/ do not depend on the working directory
+    prog = pyabr_gui.PyABR("test")
     atexit.unregister(prog.quit)
-    assert prog.calfile == Path("calfiles", "frequency_MF1.cal")
+    assert prog.calfile == pyabr_gui.CALFILES_DIR / "frequency_MF1.cal"
     assert prog.caldata["spkr"] == "MF1"
     assert {"Recording", "Preview", "Calibration"} <= set(prog.dockArea.docks)
     assert "frequency_MF1.cal" in prog.calibration_display.raw_panel.titleLabel.text

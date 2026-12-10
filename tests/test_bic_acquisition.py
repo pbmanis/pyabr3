@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO))
 import numpy as np
 import pytest
 
-from src import presenter_thread, protocol_reader, pyabr3, read_calibration, wave_generator
+from pyabr3 import presenter_thread, protocol_reader, pyabr_gui, read_calibration, wave_generator
 
 CALFILE = Path(REPO, "calfiles", "frequency_MF1.cal")
 
@@ -135,14 +135,14 @@ def test_free_field_files_have_no_condition_tags():
     protocol = bic_protocol()
     del protocol["stimuli"]["mode"]
     app = SimpleNamespace(protocol=protocol, wave_matrix=wave_matrix_for(protocol))
-    assert pyabr3.PyABR.get_condition_tags(app, 0) is None
+    assert pyabr_gui.PyABR.get_condition_tags(app, 0) is None
 
 
 def test_bic_files_are_tagged_with_the_conditions():
     protocol = bic_protocol()
     matrix = wave_matrix_for(protocol)
     app = SimpleNamespace(protocol=protocol, wave_matrix=matrix)
-    tags = pyabr3.PyABR.get_condition_tags(app, 0)
+    tags = pyabr_gui.PyABR.get_condition_tags(app, 0)
     assert tags["ear_mode"] == "bic_interleaved"
     assert tags["slot_conditions"] == ["L", "L", "R", "R", "B", "B"] * 2
     assert tags["slot_polarities"] == [1, -1] * 6
@@ -156,9 +156,9 @@ def test_bic_files_are_tagged_with_the_conditions():
 def test_tags_follow_the_wave_number():
     protocol = bic_protocol(dblist=[80.0, 60.0], dblist_right=[75.0, 55.0])
     app = SimpleNamespace(protocol=protocol, wave_matrix=wave_matrix_for(protocol))
-    assert pyabr3.PyABR.get_condition_tags(app, 0)["dbspl_left"] == 80.0
-    assert pyabr3.PyABR.get_condition_tags(app, 1)["dbspl_left"] == 60.0
-    assert pyabr3.PyABR.get_condition_tags(app, 1)["dbspl_right"] == 55.0
+    assert pyabr_gui.PyABR.get_condition_tags(app, 0)["dbspl_left"] == 80.0
+    assert pyabr_gui.PyABR.get_condition_tags(app, 1)["dbspl_left"] == 60.0
+    assert pyabr_gui.PyABR.get_condition_tags(app, 1)["dbspl_right"] == 55.0
 
 
 # --- the conditions presented one at a time ---------------------------------------------
@@ -199,7 +199,7 @@ def test_sequential_sweeps_are_tagged_with_their_condition():
     protocol = bic_protocol(mode="bic_sequential")
     app = SimpleNamespace(protocol=protocol, wave_matrix=wave_matrix_for(protocol))
     for wave_counter, condition in enumerate("LRB"):
-        tags = pyabr3.PyABR.get_condition_tags(app, wave_counter)
+        tags = pyabr_gui.PyABR.get_condition_tags(app, wave_counter)
         assert tags["ear_mode"] == "bic_sequential"
         assert tags["slot_conditions"] == [condition] * 2
         assert tags["slot_polarities"] == [1, -1]

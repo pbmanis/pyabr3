@@ -21,7 +21,7 @@ sys.path.insert(0, str(REPO))
 import numpy as np
 import pytest
 
-from src import pyabr3, read_calibration, wave_generator
+from pyabr3 import pyabr_gui, read_calibration, wave_generator
 
 CALFILE = Path(REPO, "calfiles", "frequency_MF1.cal")
 
@@ -89,20 +89,20 @@ def test_click_reference_per_ear(wg):
 
 def test_right_calibration_file_is_optional():
     app = SimpleNamespace(config={"calfile": str(CALFILE)})
-    assert pyabr3.PyABR.load_right_calibration(app, "abr") == (None, None)
+    assert pyabr_gui.PyABR.load_right_calibration(app, "abr") == (None, None)
     app.config["calfile_right"] = ""
-    assert pyabr3.PyABR.load_right_calibration(app, "abr") == (None, None)
+    assert pyabr_gui.PyABR.load_right_calibration(app, "abr") == (None, None)
 
 
 def test_right_calibration_file_is_read():
     app = SimpleNamespace(config={"calfile": str(CALFILE), "calfile_right": str(CALFILE)})
-    path, caldata = pyabr3.PyABR.load_right_calibration(app, "abr")
+    path, caldata = pyabr_gui.PyABR.load_right_calibration(app, "abr")
     assert path == CALFILE
     assert "maxdb" in caldata
 
 
 def test_missing_right_file_falls_back_only_in_test_configuration():
     app = SimpleNamespace(config={"calfile_right": "no/such/file.cal"})
-    assert pyabr3.PyABR.load_right_calibration(app, "test") == (None, None)
+    assert pyabr_gui.PyABR.load_right_calibration(app, "test") == (None, None)
     with pytest.raises(ValueError):
-        pyabr3.PyABR.load_right_calibration(app, "abr")
+        pyabr_gui.PyABR.load_right_calibration(app, "abr")

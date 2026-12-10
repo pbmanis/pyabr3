@@ -5,7 +5,7 @@ Entry point for pyabr3, used by "uv run python main.py" and by the PyInstaller b
     python main.py test         uses config/abrs_test.cfg
     python main.py --smoke-test opens the windows, then exits (used to check a build)
     python main.py --selfcheck  checks that every library routine used exists, then exits
-                                (no hardware needed; see src/selfcheck.py)
+                                (no hardware needed; see src/pyabr3/selfcheck.py)
 """
 
 import os
@@ -17,10 +17,12 @@ SMOKE_TEST_MSEC = 2000
 
 
 def set_working_directory():
-    """pyabr3 reads config/ and protocols/ relative to the working directory.
+    """Run from the folder that holds config/ and protocols/ in a build.
 
     In a Windows build they are next to the program, so they can be edited and data
-    can be written there. In a macOS build they are read-only resources in the app.
+    (abr_data/, relative to the working directory) can be written there. In a macOS build
+    they are read-only resources in the app. The resource folders themselves no longer
+    depend on the working directory (see src/pyabr3/paths.py, which uses the same rule).
     """
     if not getattr(sys, "frozen", False):
         return
@@ -33,12 +35,12 @@ def set_working_directory():
 def main():
     set_working_directory()
     if "--selfcheck" in sys.argv[1:]:
-        from src import selfcheck
+        from pyabr3 import selfcheck
 
         sys.exit(selfcheck.run())
     from pyqtgraph.Qt import QtCore, QtWidgets
 
-    from src.pyabr3 import PyABR
+    from pyabr3.pyabr_gui import PyABR
 
     args = sys.argv[1:]
     smoke_test = "--smoke-test" in args

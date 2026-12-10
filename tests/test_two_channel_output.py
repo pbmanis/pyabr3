@@ -18,7 +18,7 @@ sys.path.insert(0, str(REPO))
 import numpy as np
 import pytest
 
-from src import pystim3
+from pyabr3 import pystim3
 
 
 class FakePA5:
@@ -193,7 +193,7 @@ def test_two_channel_play_sound_needs_second_pa5(ps):
 
 # --- calibration hardware: output path --------------------------------------------------
 
-from src.calibration.hardware import CalibrationError, MAX_ATTN, PyStimCalibrationHardware
+from pyabr3.calibration.hardware import CalibrationError, MAX_ATTN, PyStimCalibrationHardware
 
 
 @pytest.fixture

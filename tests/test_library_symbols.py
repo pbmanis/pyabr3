@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from src import selfcheck
+from pyabr3 import selfcheck
 
 on_windows = platform.system() == "Windows"
 windows_only = pytest.mark.skipif(not on_windows, reason="rig libraries are Windows only")

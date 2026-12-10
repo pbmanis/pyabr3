@@ -19,7 +19,7 @@ sys.path.insert(0, str(REPO))
 import numpy as np
 import pytest
 
-from src import read_calibration, wave_generator
+from pyabr3 import read_calibration, wave_generator
 
 CALFILE = Path(REPO, "calfiles", "frequency_MF1.cal")
 SFOUT = 500000.0

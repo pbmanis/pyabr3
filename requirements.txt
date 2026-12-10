@@ -2,9 +2,8 @@
 
 
 # development utilities and general tools
-black>=24.8
 Pint>=0.24
-isort==5.0.2
+ruff==0.17.6
 mypy>=1.13
 pytest==4.5.0
 toml

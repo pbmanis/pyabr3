@@ -9,7 +9,8 @@
 # A console window is kept, because the program reports its status with print.
 #
 # --paths . is needed because this directory contains an __init__.py, which otherwise
-# makes PyInstaller search for src/ from a higher level.
+# makes PyInstaller search for nidaq/ from a higher level. --paths src is where the
+# pyabr3 package is (src layout).
 # --paths tdtpy is needed because tdtpy is installed in editable mode through an import
 # hook that PyInstaller cannot see; without it, tdt is copied as files, not analyzed.
 set -euo pipefail
@@ -51,7 +52,7 @@ EOF
 # The list of library routines the program uses, for "PyABR3.exe --selfcheck"
 # (outside build/windows, which --clean removes).
 mkdir -p build
-uv run --locked python -m src.selfcheck --write-manifest build/selfcheck_manifest.json
+uv run --locked python -m pyabr3.selfcheck --write-manifest build/selfcheck_manifest.json
 
 uv run --locked --group build pyinstaller \
     --noconfirm \
@@ -62,6 +63,7 @@ uv run --locked --group build pyinstaller \
     --distpath dist/windows \
     --workpath build/windows \
     --paths . \
+    --paths src \
     --paths tdtpy \
     --collect-all nidaqmx \
     --collect-all tdt \

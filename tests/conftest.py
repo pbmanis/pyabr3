@@ -22,7 +22,7 @@ def no_rig_hardware(request, monkeypatch):
     if request.node.get_closest_marker("rig"):
         return
     try:
-        from src import pystim3
+        from pyabr3 import pystim3
     except ImportError:
         return
     if pystim3.nidaq_available:

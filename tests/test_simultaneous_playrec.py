@@ -2,7 +2,7 @@ import sounddevice as sd
 import numpy as np
 import pyqtgraph as pg
 import time
-import src.sound as sound
+import pyabr3.sound as sound
 
 
 def playrec():
