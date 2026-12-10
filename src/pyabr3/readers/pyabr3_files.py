@@ -6,9 +6,12 @@ and adds the analysis and plotting. This module has no Qt, pyqtgraph or hardware
 so it can be used by analysis programs that only read data.
 """
 
+import ast
+import math
 import pathlib
 import pickle
 import platform
+import re
 from pathlib import Path
 from typing import Union
 
@@ -23,6 +26,57 @@ if platform.system() == "Windows":
     pathlib.PosixPath = pathlib.WindowsPath
 else:
     pathlib.WindowsPath = pathlib.PosixPath
+
+
+MAX_PROTOCOL_LIST = 1000  # more values than any stimulus list; guards against a huge np.arange
+
+
+def parse_protocol_list(value: str | list | tuple | np.ndarray) -> list[float]:
+    """Parse a stimulus list from a pyabr3 protocol (dblist, freqlist) without eval().
+
+    pyabr3 stores these as text, e.g. "np.linspace(10.0, 90.0, 9)" or
+    "[2000., 4000.0, 8000.0]". Accepted: a literal list or tuple of numbers, or
+    np.linspace(...) / np.arange(...) with literal numeric arguments. Anything else is
+    refused. Taken from parse_pyabr3_list in ABRPlotting (data_quality_tests/click_timing.py).
+
+    Parameters
+    ----------
+    value : str | list | tuple | np.ndarray
+        the protocol entry; a value that is already a sequence is converted to floats
+
+    Returns
+    -------
+    list[float]
+        the values
+
+    Raises
+    ------
+    ValueError
+        if the text is not one of the accepted forms, or gives more than MAX_PROTOCOL_LIST values
+    """
+    if not isinstance(value, str):
+        return [float(v) for v in value]
+    try:
+        call = re.fullmatch(r"\s*np\.(linspace|arange)\((.*)\)\s*", value)
+        if call is not None:
+            args = ast.literal_eval(f"({call.group(2)},)")
+            if not all(isinstance(a, (int, float)) and not isinstance(a, bool) for a in args):
+                raise ValueError("arguments must be numbers")
+            if call.group(1) == "linspace":
+                count = args[2] if len(args) > 2 else 50
+            else:  # arange(stop), arange(start, stop) or arange(start, stop, step)
+                start, stop, step = (0, args[0], 1) if len(args) == 1 else (args + (1,))[:3]
+                count = math.ceil((stop - start) / step)
+            if count > MAX_PROTOCOL_LIST:
+                raise ValueError(f"{count} values")
+            values = getattr(np, call.group(1))(*args)
+        else:
+            values = ast.literal_eval(value)
+            if not isinstance(values, (list, tuple)):
+                raise ValueError("not a list")
+        return [float(v) for v in values]
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError, ZeroDivisionError) as err:
+        raise ValueError(f"not an accepted protocol list: {value!r} ({err})") from None
 
 
 class ABRFileReader:
@@ -42,6 +96,16 @@ class ABRFileReader:
         self.hide_treatment = hide_treatment
 
     def read_abr_file(self, fn):
+        """Read one pyabr3 .p file.
+
+        Files written from 12/2024 until the acquisition was fixed (pyabr_gui.update_ABR,
+        2026-12-10) store record_frequency None; they were recorded at 24414.0625 Hz, the
+        RP2.1 rate pystim3 sets for ABRs, and that is assumed here. Checked on the data
+        (2026-12-10): the 60 Hz mains harmonics in single traces give 24391-24433 Hz
+        (N017, N019, XD8; good to about 0.1%, against files that store 97656.25 Hz), and the
+        record lengths (8192, 16384, 21504, 24576) are what the acquisition allocates at that
+        rate. The interleaved files of 11/2024 store 97656.25 Hz, the rate they were recorded at.
+        """
         with open(fn, "rb") as fh:
             d = pickle.load(fh)
             self.caldata = d["calibration"]
@@ -104,6 +168,13 @@ class ABRFileReader:
         # this function specifically works when each trace has one stimulus condition (db, freq), and is
         # repeated nreps times.
         # The returned data is the average of the responses across the nreps for this (the "ith") stimulus condition
+        """
+        Bug: the first file read started the sum only if it was repetition 1, so a series
+        missing repetition 1 failed (data and tb undefined), as did one missing every
+        repetition. Fix: the sum starts with the first file found (as in
+        average_across_traces), and FileNotFoundError is raised when no repetition is found
+        (2026-12-10; tests/test_pyabr3_series.py).
+        """
         stim_type = str(Path(fd).stem)
         # print("Stim type: ", stim_type)
         # print("avg within traces:: pyabr3 Protocol: ", protocol)
@@ -117,6 +188,7 @@ class ABRFileReader:
         rec = protocol["recording"]
         interstim_interval = protocol["stimuli"]["interval"]
         missing_reps = []
+        ndata = 0
         for n in range(nreps):  # loop over the repetitions for this specific stimulus
             fn = f"{date}_{name}_{i:03d}_{n+1:03d}.p"
             if not Path(fd, fn).is_file():
@@ -124,11 +196,14 @@ class ABRFileReader:
                 continue
             d = self.read_abr_file(Path(fd, fn))
             sample_rate = d["record_frequency"]
-            if n == 0:
+            if ndata == 0:
                 data = d["data"]
                 tb = np.linspace(0, len(data) / sample_rate, len(data))
             else:
                 data += d["data"]
+            ndata += 1
+        if ndata == 0:
+            raise FileNotFoundError(f"No repetitions of {name} {i:03d} dated {date} in {fd}")
 
         if len(missing_reps) > 0:
             CP.cprint("r", f"Missing {len(missing_reps)} reps for {name} {i}", "red")
@@ -166,6 +241,9 @@ class ABRFileReader:
         """average_across_traces for abrs with multiple stimuli in a trace.
         This function averages the responses across multiple traces.
         and returns a list broken down by the individual traces.
+
+        Bug: dblist and freqlist were read with eval(), which runs whatever code a data file
+        holds. Fix: they are read with parse_protocol_list (2026-12-09).
 
         Parameters
         ----------
@@ -240,10 +318,9 @@ class ABRFileReader:
 
         one_response_100 = int(protocol["stimuli"]["stimulus_period"] * newrate)
         # print("avg across traces:: pyabr3 .p file protocol[stimuli]: ", protocol["stimuli"])
-        if isinstance(protocol["stimuli"]["freqlist"], str):
-            frlist = eval(protocol["stimuli"]["freqlist"])
-        if isinstance(protocol["stimuli"]["dblist"], str):
-            dblist = eval(protocol["stimuli"]["dblist"])
+        # these were read with eval(), which runs any code in the file; see parse_protocol_list
+        frlist = parse_protocol_list(protocol["stimuli"]["freqlist"])
+        dblist = parse_protocol_list(protocol["stimuli"]["dblist"])
         arraylen = one_response_100 * protocol["stimuli"]["nstim"]
         if stim_type.lower() in ["click", "tonepip"]:
             nsplit = protocol["stimuli"]["nstim"]

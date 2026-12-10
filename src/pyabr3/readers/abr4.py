@@ -4,8 +4,12 @@ Reading of the text files written by the MATLAB ABR program (ABR4).
 ABR4Reader has the reading parts of pyabr3.read_abr4.READ_ABR4, which subclasses it and
 adds the plotting. This module has no Qt, pyqtgraph or hardware imports, so it can be
 used by analysis programs that only read data.
+
+The sample rate of an ABR4 run is not stored in its files; abr4_sample_freq gives it from
+the date of the run.
 """
 
+import datetime
 import re
 from collections.abc import Sequence
 from pathlib import Path
@@ -32,6 +36,37 @@ ABR4 has a 1 ms delay from recording onset to start of stimulus.
 
 
 """
+
+
+ABR4_SAMPLE_FREQ = 100000.0  # Hz; acquire4.m interpolates the responses to InterpFreq = 100 kHz
+# ABR4 runs dated in this period (inclusive) were acquired at half rate, after a change to the
+# TDT DSP circuit, but saved as if at 100 kHz. Found by the click timing survey in ABRPlotting
+# (data_quality_tests/click_timing.py); abrplotting.abr_reader.abr4_sample_freq has the same rule.
+ABR4_HALF_RATE_PERIOD = (datetime.date(2022, 1, 1), datetime.date(2025, 12, 30))
+
+
+def abr4_sample_freq(run: str | datetime.date) -> float:
+    """The sample rate (Hz) of an ABR4 run, from its date.
+
+    Parameters
+    ----------
+    run : str | datetime.date
+        the run name starting with its date, e.g. "20230503-1057" (a Run.run_id from
+        find_runs), or the date
+
+    Returns
+    -------
+    float
+        ABR4_SAMPLE_FREQ / 2 (50 kHz) for runs dated within ABR4_HALF_RATE_PERIOD,
+        otherwise ABR4_SAMPLE_FREQ (100 kHz)
+    """
+    if isinstance(run, datetime.date):
+        run_date = run
+    else:
+        run_date = datetime.datetime.strptime(run[:8], "%Y%m%d").date()
+    if ABR4_HALF_RATE_PERIOD[0] <= run_date <= ABR4_HALF_RATE_PERIOD[1]:
+        return ABR4_SAMPLE_FREQ / 2.0
+    return ABR4_SAMPLE_FREQ
 
 
 def _read_wave_file(path: Path, levels: Sequence[float]) -> np.ndarray:

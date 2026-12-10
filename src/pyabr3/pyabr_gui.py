@@ -740,6 +740,11 @@ class PyABR(QtCore.QObject):
         amplifier output. They are now drawn in msec and uV at the electrodes, as is
         the stimulus (plot_stimulus_wave). Saved data remain in V at the amplifier.
 
+        Bug: "record_frequency" was saved from self.PS.trueFreq, which is never set, so
+        files written since 12/2024 store None (readers.pyabr3_files.read_abr_file then
+        assumes 24414.0625 Hz). It is now self.sfin, the input rate of the hardware in use,
+        which the plots here also use (2026-12-10).
+
         Parameters
         ----------
         chdata : np.array
@@ -821,7 +826,7 @@ class PyABR(QtCore.QObject):
             "wave_number": wave_counter,
             "repetition": repetition_counter,
             "data": self.ch1_data,
-            "record_frequency": self.PS.trueFreq,
+            "record_frequency": self.sfin,
             "timestamp": write_time,
         }
         condition_tags = self.get_condition_tags(wave_counter)
