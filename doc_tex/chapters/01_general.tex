@@ -103,9 +103,8 @@ pyabr3 requires Python 3.13. Dependencies are managed with \file{uv}\index{uv}.
 On the rig computer, the NI-DAQmx\index{NI-DAQmx} driver and the TDT drivers must
 also be installed.
 
-Run these commands from the top directory of the repository. The program finds its
-configuration and protocols relative to the working directory, and will not start
-from anywhere else.
+Run these commands in the top directory of the repository, where \file{uv} finds the
+project:
 
 \begin{lstlisting}
 uv sync                       # create or update the environment
@@ -114,24 +113,38 @@ uv run python main.py test    # start with config/abrs_test.cfg
 \end{lstlisting}
 
 Without an argument, \file{main.py} uses \file{config/abrs.cfg} on Windows and
-\file{config/abrs\_test.cfg} on other systems.
+\file{config/abrs\_test.cfg} on other systems. The program finds \file{config},
+\file{protocols}, \file{calfiles} and \file{tdt\_circuits} in its own folder (the
+repository, or the folder of \file{PyABR3.exe}), so it does not matter which folder it
+is started from. Data are written to the \key{datapaths} of the configuration file
+(Section~\ref{sec:data-files}), and each start writes a log (Chapter~\ref{ch:logs}).
 
 The calibration window and the data viewer can also be started by themselves:
 
 \begin{lstlisting}
-uv run python -m src.calibration.calibration_gui          # on the rig
-uv run python -m src.calibration.calibration_gui --mock   # simulated hardware
-uv run python -m src.viewer.data_viewer [file]
+uv run python -m pyabr3.calibration.calibration_gui          # on the rig
+uv run python -m pyabr3.calibration.calibration_gui --mock   # simulated hardware
+uv run python -m pyabr3.viewer.data_viewer [file]
 \end{lstlisting}
 
 Stand-alone applications are built with \file{build\_windows.sh} and
 \file{build\_macos.sh}\index{stand-alone application}.
 
+\index{analysis programs}
+\file{uv sync} installs everything, including the libraries for the hardware. Analysis
+programs (ABRPlotting, abr\_analyzer2) install pyabr3 as a package without them, and use
+only its data readers, \file{pyabr3.readers}, which do not need Qt or the hardware
+libraries. The hardware libraries are in the optional \file{acquisition} group:
+\file{pip install "pyabr3[acquisition]"}.
+
 \begin{caution}
-The RP2.1 circuit is loaded from a fixed location,
-\file{c:\textbackslash users\textbackslash experimenters\textbackslash desktop\textbackslash pyabr\textbackslash tdt\textbackslash abrs\_v2.rcx}.
-The \key{rcx\_file} entry in the configuration file is not used. On a different
-installation path, the program stops with a ``file not found'' message.
+The RP2.1 circuit for ABRs is loaded from a fixed location,
+\file{c:\textbackslash users\textbackslash experimenters\textbackslash desktop\textbackslash pyabr3\textbackslash tdt\_circuits\textbackslash abrs\_v3.rcx}
+(in \texttt{find\_hardware} in \file{pystim3.py}). The \key{rcx\_file} entry in the
+configuration file is not used. If pyabr3 is installed anywhere else on the rig, the
+circuit is not found, and the program stops with an error, which is recorded in the log
+(Chapter~\ref{ch:logs}). The calibration circuit, \file{mic\_record.rcx}, is found in
+\file{tdt\_circuits} in the program's folder.
 \end{caution}
 
 \section{The main window}
@@ -236,6 +249,8 @@ Key & Meaning & Used? \\
 \key{click\_reference\_dbspl} & SPL of a click at 0~dB attenuation (105.1) & Yes \\
 \key{datapaths} & Named locations for saved recordings, one per line
   (Section~\ref{sec:data-files}). A single \key{datapath} entry also works & Yes \\
+\key{maintainer\_email} & Optional. The address that error messages give for sending
+  a log file (Section~\ref{sec:sending-logs}) & Yes \\
 \key{rcx\_file} & RP2.1 circuit & No \\
 \key{NI\_samplerate} & NI output rate & No (fixed at 500~kHz) \\
 \key{RP21\_samplerate} & RP2.1 input rate & No (fixed at 24414.0625~Hz) \\

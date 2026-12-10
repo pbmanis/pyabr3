@@ -9,8 +9,8 @@ The manual uses a file as soon as it is there, in place of the box on the page. 
 | File name | Chapter | What to capture |
 |---|---|---|
 | `online_recording` | 4 | Recording tab during a real recording, with a clear ABR in the Average panel (for example, clickIO at 80 to 90 dB SPL). Include the Status group. |
-| `tdt_circuit_abr` | 6 | Export of `tdt/abrs_v2.rcx` from RPvdsEx. |
-| `tdt_circuit_mic` | 6 | Export of `tdt/mic_record.rcx` from RPvdsEx. |
+| `tdt_circuit_abr` | 6 | Export of `tdt_circuits/abrs_v3.rcx` from RPvdsEx. |
+| `tdt_circuit_mic` | 6 | Export of `tdt_circuits/mic_record.rcx` from RPvdsEx. |
 | `hw_rack_front` | 6 | Photograph of the front of the rack, with each device labeled. |
 | `hw_rack_back` | 6 | Photograph of the rear, with trigger, output and input cables identified. |
 | `hw_speaker_setup` | 6 | Photograph of the speaker and animal (or a stand-in), showing distance and angle. |

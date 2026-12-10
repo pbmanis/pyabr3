@@ -268,3 +268,158 @@ OPEN ITEMS
 6. RP2.1 output carrying the trigger: to be taken from the old documentation.
 7. Sphinx reported 37 docstring formatting warnings in existing source on the last full
    build, and about 321 of 572 functions and classes have no docstring.
+
+
+=======================================================
+Session of 2026-12-09 and 10: package restructure, shared readers, sample rates
+=======================================================
+
+Goal: make pyabr3 installable as a package, so that ABRPlotting and abr_analyzer2 use its
+data readers (pyabr3.readers, no Qt) instead of copies; move the subject-folder finder and
+the pyabr3 series averaging there; settle the sample rates of ABR4 and pyabr3 files.
+Branch: restructure. Each phase was approved before it was made.
+
+STATUS
+------
+- 379 tests pass, 6 skipped. The one failure, test_every_library_reference_resolves, is
+  Windows only (ctypes names), as before. At the start: 296 passed, 2 failed.
+- "import pyabr3.readers" works in a fresh environment outside the repository, without
+  loading Qt, pyqtgraph, matplotlib, seaborn or the hardware libraries.
+- Sphinx docs and the LaTeX manual build (checked outside the repository's build folders).
+- NOTHING IS COMMITTED. ABRPlotting is waiting for the finder to be committed and pushed.
+- NOT yet done: the new acquisition change (record_frequency) has not run on the rig.
+- Supersedes, from 2026-11-09: Decision "assume 100 kHz" for MATLAB-era data, and Open
+  Item 5 (Reggie at 50 kHz). See SAMPLE RATES below.
+
+
+PACKAGE LAYOUT (Phases 1-8 of the restructure)
+--------------
+- src/*.py, calibration/, viewer/, archived/ and PyABR_gui.ui moved to src/pyabr3/.
+  Imports rewritten from src.* to pyabr3.*.
+- src/pyabr3/pyabr3.py renamed pyabr_gui.py (the GUI).
+- src/pyabr3/__init__.py holds only __version__; it no longer imports the GUI.
+- main.py, PyABR3.spec, build_macos.sh, build_windows.sh, selfcheck.py follow the new paths.
+- paths.py: ROOT, CONFIG_DIR, PROTOCOLS_DIR, CALFILES_DIR, TDT_CIRCUITS_DIR, so resource
+  paths no longer depend on the current folder (frozen builds use sys._MEIPASS).
+- pyproject.toml: hardware libraries in an optional "acquisition" group; dev group has
+  pyabr3[acquisition], ruff (pinned 0.17.6), mypy, pytest; black and isort removed;
+  uv cache-keys so a version change reinstalls pyabr3.
+- uv.lock upgraded for the GitHub security alerts (certifi, Pillow, urllib3; black removed).
+  pip-audit finds no known vulnerabilities.
+
+
+pyabr3.readers (new; no Qt, pyqtgraph or plotting imports)
+--------------
+  runs.py          find_runs(subject_folder) -> Run records: stimulus, datatype, run_id,
+                   date, series_index, subject, folder, files, sample_rate.
+                   Layouts: ABR4 at the subject level; Click/ (ABR4 or .p); Tone/ and
+                   Tones/; Interleaved_plateau* in any capitalization (incl. _High).
+                   Run IDs: ABR4 "yyyymmdd-HHMM"; pyabr3 click "yyyy-mm-dd" (the index in
+                   a click file name is the LEVEL); interleaved "yyyy-mm-dd_NNN" (each index
+                   is a whole run). IDs are unique within a folder, not a subject.
+  pyabr3_series.py read_pyabr3_series(folder, date, series_index) -> (waves[levels
+                   ascending, freqs, samples], timebase, metadata); no filtering unless
+                   asked. read_high_series and merge_series (see MERGING).
+  pyabr3_files.py  ABRFileReader (reading parts of AnalyzeABR); parse_protocol_list, a
+                   safe parser for "np.linspace(...)", "np.arange(...)" and literal lists,
+                   replacing eval().
+  abr4.py          ABR4Reader (reading parts of READ_ABR4); read_pn_pair; abr4_sample_freq.
+  calibration.py, abr_regexs.py (merged with abr_analyzer2's), parse_ages.py,
+  filter_util.py, _cprint.py (a copy of pylibrary's, which imports Qt).
+AnalyzeABR subclasses ABRFileReader; READ_ABR4 subclasses ABR4Reader.
+find_runs ran on all 846 subject folders on the data volume without error.
+
+
+FILES CHANGED (this session, besides the moves)
+-------------
+src/pyabr3/read_abr.py
+  - find_files_for_subject is a wrapper over find_runs (same output format; see Bugs).
+    Checked on 631 Reggie and Tessa subjects: the only difference is 33 Tone/ runs found.
+  - The six globs feeding read_and_average_abr_files are sorted (see Bugs).
+  - abr_analyzer2 fixes merged (set_gain_and_scale, check_file, export folder, get_datasets).
+src/pyabr3/analyze_abr.py
+  - read_and_average_abr_files uses read_pyabr3_series and the High merge; new arguments
+    high_merge and stitch_db; new get_high_merge. Output identical to before on N003,
+    N019 and N017 (High), with and without filtering.
+src/pyabr3/readers/pyabr3_files.py   average_within_traces rep fix; eval removed;
+                                      read_abr_file docstring on the 24414.0625 Hz default.
+src/pyabr3/readers/abr4.py           read_pn_pair; get_clicks uses it; abr4_sample_freq.
+src/pyabr3/pyabr_gui.py              record_frequency saved from self.sfin (see Bugs).
+doc/conf.py, doc/api/*.rst           Module paths updated (src.* -> pyabr3.*); new
+                                      "Reading data: pyabr3.readers" section with sample rates.
+doc_tex/chapters/05_viewing_data.tex  MATLAB sample rate caution: the date rule as a table.
+doc_tex/chapters/01_general.tex       record_frequency None explained.
+tests/ added: test_readers_import.py, test_read_abr4.py, test_paths.py, test_find_runs.py,
+  test_pyabr3_series.py; test_acquire_sweep.py gains a record_frequency test.
+
+Not modified: config/, calfiles/, nidaq/, protocols/. No git commands were run by Claude and
+no files were deleted (readers/find_runs.py, created this session, was renamed runs.py).
+
+
+BUGS FIXED
+----------
+- Importing pyabr3 loaded the Qt GUI and the hardware modules.
+- ABR4 clicks (get_clicks): a NaN last sample in either polarity file, and the polarities
+  were summed, not averaged. Fixed in read_pn_pair.
+- find_files_for_subject: subject-level ABR4 tones went to a "Tone" key the dict did not
+  have (KeyError, pre-2020 subjects with tones); Tone/ folders were not searched (Reggie
+  ABR4 tones missed); "subject" was None for subject-level and Tone/ runs. All ABR4 tones
+  now go to "Tones".
+- average_within_traces (pyabr3 clicks) failed if repetition 1 was missing, or all were.
+- eval() ran the dblist/freqlist text of a data file (now parse_protocol_list).
+- read_and_average_abr_files always read interleaved series 000, whatever file was given;
+  it now reads the series in the file name. It also ignored low_pass_filter for
+  interleaved runs.
+- The callers passed [0] of an unsorted glob, whose order depends on the file system
+  (network shares, Windows); now sorted so [0] is series 000.
+- Acquisition saved record_frequency from PS.trueFreq, which is never set, so files from
+  12/2024 on store None. Now the hardware input rate (self.sfin).
+- Sphinx could not build: conf.py and every automodule still named the old src.* modules.
+
+
+SAMPLE RATES
+------------
+ABR4 (not stored in the files): abr4_sample_freq, the same rule as ABRPlotting:
+  dated 2022-01-01 to 2025-12-30 inclusive: 50 kHz (acquired at half rate after the TDT DSP
+  circuit change, saved as 100 kHz); otherwise 100 kHz.
+  Run.sample_rate carries it. NOT yet used by read_abr.py (50 or 100 kHz for clicks by
+  subject ID letter; tones always 100 kHz) or the viewer (100 kHz unless changed).
+pyabr3 .p files: record_frequency None (12/2024 to 12/2026) means 24414.0625 Hz. Checked on
+  the data: 60 Hz mains harmonics in single traces give 24391-24433 Hz (N017, N019, XD8;
+  method checked on files that store 97656.25 Hz), and all record lengths (8192, 16384,
+  21504, 24576) are what the acquisition allocates at that rate. 11/2024 interleaved files
+  store 97656.25 Hz, correctly. 20480 and 97656 Hz are ruled out.
+
+
+MERGING Interleaved_plateau WITH Interleaved_plateau_High
+----------------------------------------------------------
+Done when the data are analyzed; nothing is merged on disk. The main run (the series in the
+file given) is merged with ALL High series of the same date, averaged by repetitions.
+Modes (read_and_average_abr_files high_merge=, or per subject in the experiment config's
+ABR_parameters as "high_merge"/"stitch_db", which overrides the argument):
+  average  levels in both runs averaged, weighted by repetitions (default)
+  stitch   main run below stitch_db, High run from stitch_db up
+  main     High runs not used
+Different response windows: the longer is kept and missing samples are NaN. Only N017 has
+High runs on the volume, and its windows match (10 ms).
+
+
+OPEN ITEMS
+----------
+1. Commit and push the restructure branch (ABRPlotting is waiting for it).
+2. Switch read_abr.py and the viewer to abr4_sample_freq (a separate approval).
+3. NaN samples from a merge with mismatched windows: to be handled in the analysis program.
+4. read_and_average_abr_files raises NameError when pdf (an OUTPUT PdfPages) is given:
+   waveana is undefined in its plot_abrs call. It does not read PDFs.
+5. Two callers glob "*.p"; a .p file that is not ABR data, if first, now stops them with a
+   ValueError instead of being skipped. They could filter by the data-file pattern.
+6. stuffs() in read_abr.py globs "*_Interleaved_plateau_*.p" (capital I), which never
+   matches on a case-sensitive file system.
+7. The misfiled ABR4 click run: Ruilis ABRs/CBA_F_R027_P309_NT_CBA27/Tone/20080307-1244.
+8. find_runs does not know the new save layout (<datapath>/<date>-<ID>_<serial>/<protocol>/,
+   Open Item 4 of the second 2026-11-09 session); it still expects Click, Tone,
+   Interleaved_plateau folders.
+9. Still open from 2026-11-09: MATLAB calibration comparison and the 104 dB fix.
+10. Other: undefined names in read_abr.py (compute_io_analysis, stimulus_type) and
+    calibrations.py (MICS); the wheel does not include config/, protocols/, calfiles/ or
+    tdt circuits; pylibrary imports Qt in tools/__init__.

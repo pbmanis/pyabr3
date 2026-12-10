@@ -7,42 +7,50 @@ RZ/RX processors) and an NI DAC.
 Installation (Windows)
 ----------------------
 
-Data acquisiton only works under windows.
+Data acquisition only works under Windows.
 
 Install Python 3.13 from the python.org site (don't use the Microsoft site)
-Install TDT drivers from TDT (rpsvdx)
-Install NIDAQ-mx (even if you are not using it!)
-Install the active-x drivers from TDT. This may not be supported much longer however.
+Install the TDT drivers (and RPvdsEx) from TDT
+Install NI-DAQmx (even if you are not using it!)
+Install the ActiveX drivers from TDT. This may not be supported much longer however.
+Install uv (https://docs.astral.sh/uv/), which manages the environment.
 
-Run the installation script to create a virtual environment:
-in the bash (git bash), run:
+In the top directory of the repository (in Git Bash), create or update the environment,
+which includes the hardware libraries:
 
-`
-$ ./make_env.bat
-`
+```
+uv sync
+```
 
-Then activate the environment:
-
-`
-pyabr_venv\Scripts\activate
-`
-
-Run the test program:
+(The make_env.bat and make_env.sh scripts are out of date: they use Python 3.10 or 3.12
+and setup.py, which no longer exists. Use uv.)
 
 To play a tone pip:
 
-`
-python tests/play_test_sounds.py pip
-`
+```
+uv run python tests/play_test_sounds.py pip
+```
 
 To run pyabr3:
 
-From the repository root, run:
+```
+uv run python main.py          # config/abrs.cfg on Windows, config/abrs_test.cfg elsewhere
+uv run python main.py test     # config/abrs_test.cfg
+```
 
-`python main.py`
+Start the program with main.py, not by running src/pyabr3/pyabr_gui.py: main.py selects
+the configuration for the platform, and starts the log. The program finds config/,
+protocols/, calfiles/ and tdt_circuits/ in its own folder, so it can be started from any
+folder. The calibration window and the data viewer can be started by themselves:
 
-Do not run `src/pyabr3.py` directly; `main.py` sets up the package import path and
-selects the platform-appropriate configuration.
+```
+uv run python -m pyabr3.calibration.calibration_gui [--mock]
+uv run python -m pyabr3.viewer.data_viewer [file]
+```
+
+A stand-alone Windows program is built with ./build_windows.sh (./build_macos.sh on macOS).
+The user manual is in doc_tex/ (make -C doc_tex), and the API documentation in doc/
+(make -C doc html).
 
 This will bring up a window with a panel on the left allowing access to parameters, loading protocols, recording, 
 and a set of docks on the right showing the recorded responses, with a running average. 
@@ -56,20 +64,24 @@ Installation (mac os)
 ---------------------
 Note: Install on mac os only provides data analysis, not data acquisition.
 
-Run the script:
+Create the environment with uv (do NOT do this as sudo), in the top directory of the
+repository:
 
 ```
-./make_env.sh
-```
- to create a working environment (do NOT do this as sudo).
-
-Activate the environment:
-
-```
-source pyabr_venv/bin/activate
+uv sync
 ```
 
-To start the test-mode interface, run `python main.py test` from the repository root.
+To start the test-mode interface, run `uv run python main.py test`.
+
+Logs
+----
+Each start of the program writes a log, logs/pyabr3_<date>_<time>.log, next to the program
+(~/pyabr3_logs if that folder cannot be written). It records the hardware found, each
+acquisition, every data and calibration file written, and every error with its traceback.
+The program never deletes the logs. An error during an acquisition stops it and shows a
+message that says what to do and which log file to send to the maintainer (an optional
+maintainer_email entry in the configuration file gives the address). See the chapter
+"Logs and error messages" in the user manual.
 
 Analysis
 --------
@@ -79,18 +91,36 @@ As currently configured, it will be necessary to edit the read_abr.py file in or
 do analysis. Items such as paths to data, specifics about file names, etc, will have to be
 adjusted for your configuration. 
 
-The program expects the data to be in a specific structure under a directory:
-experimental_directory_name:
-    Subject_identifier (a directory)
-        Clicks
-            either matlab output (.txt files) or .p files from pyabr3
-        Tones
-            matlab output (.txt files)
-        Interleaved_plateau
-            pyabr3 output, .p files.
+The data are found with pyabr3.readers.find_runs (and find_files_for_subject in
+read_abr.py, which uses it). These layouts are handled:
 
-The names Clicks, Tones and Interleaved_plateau are hard-coded.
-the subject identifier is expected to have a specific format:
+```
+experimental_directory_name/
+    Subject_identifier/          (a directory)
+        ABR4 (MATLAB) .txt files of clicks and tones, side by side (older data)
+        Click/                   ABR4 .txt files, or pyabr3 .p files
+        Tone/ or Tones/          ABR4 .txt files
+        Interleaved_plateau/     pyabr3 .p files (any capitalization; also
+                                 Interleaved_plateau_High, which is merged with the
+                                 main run at analysis time)
+
+datapath/                        (as written by pyabr3 since 11/2026)
+    <yyyy-mm-dd>-<Subject ID>_<NNN>/     one directory for each acquisition
+        <protocol>/              e.g. clickIO, tonepip, interleaved_plateau: .p files
+```
+
+The kind of each run is taken from its file names, so the protocol folders of the newer
+layout may have any name. (The analysis in read_abr.py still matches the folder names
+Click, Tone/Tones and Interleaved_plateau when it selects runs.)
+
+ABR4 files do not store their sample rate: runs dated 2022-01-01 to 2025-12-30 were
+recorded at 50 kHz, and all others at 100 kHz (pyabr3.readers.abr4_sample_freq).
+
+Analysis programs (ABRPlotting, abr_analyzer2) install pyabr3 as a package and use
+pyabr3.readers, which needs neither Qt nor the hardware libraries. The hardware libraries
+are in the optional "acquisition" group: pip install "pyabr3[acquisition]".
+
+The subject identifier is expected to have a specific format:
 "CBA_M_SUBID_p48_(date)_etc."
 
 Where:
@@ -168,7 +198,7 @@ tone and noise pips, tone and noise trains, SAM tones and noise, dynamic ripple 
 (though of limited capability), RSS stimuli, bandpass and notched noise. Test and display
 routines are included.
 
-_pystim.py_
+_pystim3.py_
 
     A module that interacts with some hardware (RP2.1, PA5, RZ5D, NIDAQ, and soundcards) to play
 generated sounds.
@@ -178,9 +208,10 @@ _pysounds.py_
     An early verion module that only knows about the RP2.1, PA5, and NIDAQ. This is in the
 *archived* folder.
 
-_calreader.py_
+_read_calibration.py_ (and _pyabr3.readers.calibration_)
 
-    Read and display calibration files generated in matlab ABR program.
+    Read calibration files generated by the MATLAB ABR program, or by the calibration
+    window of pyabr3 (same format).
 
 _stimController_
 

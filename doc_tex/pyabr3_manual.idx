@@ -9,71 +9,82 @@
 \indexentry{uv|hyperpage}{3}
 \indexentry{NI-DAQmx|hyperpage}{3}
 \indexentry{stand-alone application|hyperpage}{3}
+\indexentry{analysis programs|hyperpage}{3}
 \indexentry{main window|hyperpage}{3}
-\indexentry{parameters!not editable|hyperpage}{3}
-\indexentry{Subject ID|hyperpage}{3}
+\indexentry{parameters!not editable|hyperpage}{5}
+\indexentry{Subject ID|hyperpage}{5}
 \indexentry{example session|hyperpage}{5}
 \indexentry{configuration file|hyperpage}{5}
 \indexentry{protocol files|hyperpage}{6}
-\indexentry{data files|hyperpage}{6}
-\indexentry{file names|hyperpage}{6}
-\indexentry{Data Path|hyperpage}{6}
+\indexentry{data files|hyperpage}{7}
+\indexentry{file names|hyperpage}{7}
+\indexentry{Data Path|hyperpage}{7}
 \indexentry{pickle|hyperpage}{7}
 \indexentry{overwriting data|hyperpage}{7}
-\indexentry{calibration|hyperpage}{8}
-\indexentry{validation|hyperpage}{8}
-\indexentry{calibration window|hyperpage}{8}
-\indexentry{microphone calibration|hyperpage}{11}
-\indexentry{calibrator|hyperpage}{11}
-\indexentry{104 dB calibrator|hyperpage}{11}
-\indexentry{speaker calibration|hyperpage}{12}
-\indexentry{notch filters|hyperpage}{12}
-\indexentry{75 dB check|hyperpage}{12}
-\indexentry{noise floor|hyperpage}{12}
-\indexentry{Read Cal File|hyperpage}{12}
-\indexentry{calibration files|hyperpage}{14}
-\indexentry{acquisition|hyperpage}{16}
-\indexentry{Test Acquisition|hyperpage}{16}
-\indexentry{Start Acquisition|hyperpage}{16}
-\indexentry{Pause|hyperpage}{16}
-\indexentry{Stop|hyperpage}{16}
-\indexentry{repeated acquisitions|hyperpage}{16}
-\indexentry{stimulus types|hyperpage}{16}
-\indexentry{interleaved ramp|hyperpage}{16}
-\indexentry{interleaved random|hyperpage}{16}
-\indexentry{click|hyperpage}{16}
-\indexentry{tone pip|hyperpage}{17}
-\indexentry{interleaved plateau|hyperpage}{17}
-\indexentry{Cannot reach|hyperpage}{18}
-\indexentry{negative attenuation|hyperpage}{18}
-\indexentry{protocol entries|hyperpage}{18}
-\indexentry{recording length|hyperpage}{19}
-\indexentry{sample rate|hyperpage}{19}
-\indexentry{buffer|hyperpage}{19}
-\indexentry{SerStore|hyperpage}{19}
-\indexentry{recording does not fit|hyperpage}{19}
-\indexentry{wave\_duration|hyperpage}{19}
-\indexentry{on-line displays|hyperpage}{21}
-\indexentry{Recording tab|hyperpage}{21}
-\indexentry{running average|hyperpage}{21}
-\indexentry{axis labels|hyperpage}{21}
-\indexentry{Status group|hyperpage}{22}
-\indexentry{Preview tab|hyperpage}{22}
-\indexentry{Calibration tab|hyperpage}{22}
-\indexentry{data viewer|hyperpage}{23}
-\indexentry{recordings!viewing|hyperpage}{23}
-\indexentry{amplifier gain|hyperpage}{25}
-\indexentry{standard deviation|hyperpage}{25}
-\indexentry{ABR4!viewing runs|hyperpage}{25}
-\indexentry{MATLAB runs|hyperpage}{25}
-\indexentry{sample rate!MATLAB runs|hyperpage}{27}
-\indexentry{thresholds!summary files|hyperpage}{27}
-\indexentry{hardware|hyperpage}{29}
-\indexentry{wiring|hyperpage}{29}
-\indexentry{equipment|hyperpage}{29}
-\indexentry{NI 6371|hyperpage}{29}
-\indexentry{RP2.1|hyperpage}{29}
-\indexentry{PA5|hyperpage}{29}
-\indexentry{RZ5D|hyperpage}{29}
-\indexentry{signal paths|hyperpage}{29}
-\indexentry{power-up|hyperpage}{32}
+\indexentry{calibration|hyperpage}{9}
+\indexentry{validation|hyperpage}{9}
+\indexentry{calibration window|hyperpage}{9}
+\indexentry{microphone calibration|hyperpage}{12}
+\indexentry{calibrator|hyperpage}{12}
+\indexentry{104 dB calibrator|hyperpage}{12}
+\indexentry{speaker calibration|hyperpage}{13}
+\indexentry{notch filters|hyperpage}{13}
+\indexentry{75 dB check|hyperpage}{13}
+\indexentry{noise floor|hyperpage}{13}
+\indexentry{Read Cal File|hyperpage}{13}
+\indexentry{calibration files|hyperpage}{15}
+\indexentry{acquisition|hyperpage}{17}
+\indexentry{Test Acquisition|hyperpage}{17}
+\indexentry{Start Acquisition|hyperpage}{17}
+\indexentry{Pause|hyperpage}{17}
+\indexentry{Stop|hyperpage}{17}
+\indexentry{repeated acquisitions|hyperpage}{17}
+\indexentry{stimulus types|hyperpage}{17}
+\indexentry{interleaved ramp|hyperpage}{17}
+\indexentry{interleaved random|hyperpage}{17}
+\indexentry{click|hyperpage}{18}
+\indexentry{tone pip|hyperpage}{18}
+\indexentry{interleaved plateau|hyperpage}{18}
+\indexentry{Cannot reach|hyperpage}{19}
+\indexentry{negative attenuation|hyperpage}{19}
+\indexentry{protocol entries|hyperpage}{20}
+\indexentry{recording length|hyperpage}{20}
+\indexentry{sample rate|hyperpage}{20}
+\indexentry{buffer|hyperpage}{20}
+\indexentry{SerStore|hyperpage}{20}
+\indexentry{recording does not fit|hyperpage}{20}
+\indexentry{wave\_duration|hyperpage}{20}
+\indexentry{on-line displays|hyperpage}{22}
+\indexentry{Recording tab|hyperpage}{22}
+\indexentry{running average|hyperpage}{22}
+\indexentry{axis labels|hyperpage}{22}
+\indexentry{Status group|hyperpage}{23}
+\indexentry{Preview tab|hyperpage}{23}
+\indexentry{Calibration tab|hyperpage}{23}
+\indexentry{data viewer|hyperpage}{24}
+\indexentry{recordings!viewing|hyperpage}{24}
+\indexentry{amplifier gain|hyperpage}{26}
+\indexentry{standard deviation|hyperpage}{26}
+\indexentry{ABR4!viewing runs|hyperpage}{26}
+\indexentry{MATLAB runs|hyperpage}{26}
+\indexentry{sample rate!MATLAB runs|hyperpage}{28}
+\indexentry{thresholds!summary files|hyperpage}{28}
+\indexentry{hardware|hyperpage}{30}
+\indexentry{wiring|hyperpage}{30}
+\indexentry{equipment|hyperpage}{30}
+\indexentry{NI 6371|hyperpage}{30}
+\indexentry{RP2.1|hyperpage}{30}
+\indexentry{PA5|hyperpage}{30}
+\indexentry{RZ5D|hyperpage}{30}
+\indexentry{signal paths|hyperpage}{30}
+\indexentry{power-up|hyperpage}{33}
+\indexentry{log file|hyperpage}{35}
+\indexentry{error messages|hyperpage}{35}
+\indexentry{log file!location|hyperpage}{35}
+\indexentry{log file!contents|hyperpage}{36}
+\indexentry{simulated hardware|hyperpage}{36}
+\indexentry{error messages|hyperpage}{37}
+\indexentry{error messages!only the first|hyperpage}{37}
+\indexentry{log file!sending|hyperpage}{37}
+\indexentry{maintainer|hyperpage}{37}
+\indexentry{maintainer\_email|hyperpage}{38}

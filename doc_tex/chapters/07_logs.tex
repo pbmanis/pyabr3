@@ -1,0 +1,164 @@
+\chapter{Logs and error messages}
+\label{ch:logs}
+\index{log file}\index{error messages}
+
+Each time pyabr3 starts, it writes a log: a text file that records what was done, where
+the data and calibrations were written, and every error, with the details needed to find
+its cause. When something goes wrong, the log is what the maintainer needs, even if the
+problem cannot be repeated.
+
+\section{Where the logs are}
+\label{sec:log-location}
+\index{log file!location}
+
+One log file is written for each start of the program, named with the date and time of
+the start:
+
+\begin{lstlisting}
+logs/pyabr3_2026-12-10_14-05-31.log
+\end{lstlisting}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Program & Folder of the logs \\
+\midrule
+Windows application & \file{logs} next to \file{PyABR3.exe} \\
+From the repository & \file{logs} in the top directory of the repository \\
+If that folder cannot be written & \file{pyabr3\_logs} in the user's home folder
+  (on Windows, \file{C:\textbackslash Users\textbackslash <name>\textbackslash pyabr3\_logs}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The folder is created when it is needed. The stand-alone calibration program writes its
+own log in the same folder. Every error message gives the full name of the log file to
+use (Section~\ref{sec:error-messages}).
+
+\begin{caution}
+The program never deletes log files. Keep them until any problems that they record have
+been resolved; old logs can then be deleted by hand.
+\end{caution}
+
+\section{What the log records}
+\label{sec:log-contents}
+\index{log file!contents}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Event & Recorded \\
+\midrule
+Start & Program version, Python version and operating system, the command line, and the
+  folders in use \\
+Configuration & The configuration file, the hardware required and the hardware found,
+  the sample rates, the calibration file and the data paths \\
+\gui{Test Acquisition} & The protocol, and that nothing will be saved \\
+\gui{Start Acquisition} & The protocol, the Subject ID, the data path, and the folder the
+  data are written to \\
+Each data file & Its full name and size \\
+End of a protocol, \gui{Stop} & How many data files were written, and where \\
+Refusals & Why an acquisition was not started (no Subject ID, a level that cannot be
+  reached, and so on) \\
+Calibration window & Whether it uses the RP2.1 or \textbf{simulated hardware} (a warning) \\
+Each calibration & The measurement, speaker, microphone and output path; the folder;
+  whether it finished, was stopped or failed \\
+Each calibration file & Its full name and size: the current file and the dated copy in
+  \file{calibration\_history} \\
+Errors & The error and the full traceback (where in the program it happened), and the
+  message shown to the user \\
+Crashes & If the program is stopped by a fault in a driver (TDT, NI), the traceback of
+  every thread at that moment \\
+Close & The time the program was closed \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Each entry is written to the disk at once, so the log is complete up to the moment of
+a crash. Part of a log of a click series:
+
+\begin{lstlisting}
+2026-12-10 14:05:31,410 INFO     [MainThread] pyabr3 0.6.0 started; log file C:\...\logs\pyabr3_2026-12-10_14-05-31.log
+2026-12-10 14:05:33,552 INFO     [MainThread] Configuration ...\config\abrs.cfg: required hardware ['NIDAQ', 'RP21', 'PA5'], found ['NIDAQ', 'RP21', 'PA5']; ...
+2026-12-10 14:12:02,118 INFO     [MainThread] Start Acquisition: protocol clickIO.cfg (freefield), Subject ID 'CBA_F_N030_p60_NT', data path 'Reggie' = d:\data\reggie\abr_data; saving in d:\data\reggie\abr_data\2026-12-10-CBA_F_N030_p60_NT_000\clickIO
+2026-12-10 14:12:03,907 INFO     [MainThread] Saved d:\...\clickIO\2026-12-10_click_000_001.p (293822 bytes)
+2026-12-10 14:19:40,261 INFO     [MainThread] Protocol finished: 170 files written in d:\...\clickIO
+\end{lstlisting}
+
+\begin{caution}
+\index{simulated hardware}
+If the log says \texttt{Calibration window opened with SIMULATED hardware}, the RP2.1
+was not found when the program started (or the test configuration was used). Calibrations
+made then are written to a temporary folder, not to the calibration folder
+(Chapter~\ref{ch:calibration}). Check the hardware entry at the start of the log.
+\end{caution}
+
+\section{Error messages}
+\label{sec:error-messages}
+\index{error messages}
+
+From the moment \gui{Test Acquisition} or \gui{Start Acquisition} is pressed until the
+last data file is written, any error stops the acquisition, is written to the log with
+its details, and is reported in a message. Files that were already written are kept. The
+message gives the error, the step at which it happened (preparing the protocol, setting
+up the hardware, making the data folder, presenting and recording, or saving a data
+file) and the name of the log file. Errors of the kinds that the user can usually
+correct are explained:
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Message & Typical causes & What to do \\
+\midrule
+\gui{Data could not be saved} & The data folder does not exist (a network drive that is
+  not connected, a USB disk that was removed); no permission to write; the disk is full;
+  a name with \texttt{\textbackslash{} / : * ? " < > |} or a name that is too long &
+  Check the folder of the \gui{Data Path} and the disk, or choose another \gui{Data Path},
+  then start again \\
+\gui{Hardware problem} & A device is switched off or not connected; another program
+  (OpenEx, zBUS Monitor) is using it; the circuit is not the one expected; the
+  hardware entries of the configuration file are wrong & Check the power and USB
+  connections of the RP2.1, PA5 and NI-DAQ, close the other programs, and restart
+  pyabr3. Check \key{required\_hardware} and \key{NI\_device} in the configuration
+  file \\
+\gui{Protocol problem} & A level that cannot be reached; an entry of the protocol file
+  that cannot be used & Correct the levels, frequencies or durations, and save the
+  result as a new protocol (Section~\ref{sec:level-check}) \\
+\gui{Program error} & A fault in the program or the hardware, not in anything the user
+  did & Send the log file to the maintainer (Section~\ref{sec:sending-logs}) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\index{error messages!only the first}
+Only the first error of an acquisition is shown: one fault often causes others, and a
+cascade of messages would hide the first, which is usually the cause. The others are
+written to the log. The next \gui{Test Acquisition} or \gui{Start Acquisition} shows its
+first error again.
+
+Errors at other times (for example while changing a setting) are also written to the
+log and shown as a \gui{Program error}. A failed calibration is shown in the calibration
+window, with the name of the log file.
+
+\section{Sending a log to the maintainer}
+\label{sec:sending-logs}
+\index{log file!sending}\index{maintainer}
+
+When a \gui{Program error} is shown, or an explained error cannot be corrected:
+
+\begin{enumerate}
+\item Note the time of the error.
+\item Find the log file named in the message. If there was no message (for example, the
+  program closed unexpectedly), use the newest file in the \file{logs} folder, whose name
+  gives the time the program was started.
+\item Send the file to the maintainer by e-mail, with the time of the error and a short
+  description of what was being done. Send the whole file: it is plain text.
+\end{enumerate}
+
+\index{maintainer\_email}
+If the configuration file has a \key{maintainer\_email} entry, the messages give that
+address:
+
+\begin{lstlisting}
+maintainer_email: "name@example.org"
+\end{lstlisting}
