@@ -423,3 +423,154 @@ OPEN ITEMS
 10. Other: undefined names in read_abr.py (compute_io_analysis, stimulus_type) and
     calibrations.py (MICS); the wheel does not include config/, protocols/, calfiles/ or
     tdt circuits; pylibrary imports Qt in tools/__init__.
+
+
+=======================================================
+Session of 2026-12-10 (continued): save bug, run log, error messages, new save layout
+=======================================================
+
+Goal: find out why data and calibrations were not saved in a live run on the rig (Windows,
+real hardware; no tracebacks were available), prevent it, and log enough to diagnose such
+problems remotely. Also: find_runs for the save layout written since 11/2026, and the
+manuals. Each phase was approved before it was made.
+
+STATUS
+------
+- 421 tests pass, 6 skipped. The one failure, test_every_library_reference_resolves, is
+  Windows only (ctypes names), as before. selfcheck: the same 4 Windows-only items.
+- The program's smoke test runs and writes a log. The user manual and the Sphinx docs build
+  without errors.
+- NOTHING IS COMMITTED (the restructure branch had been pushed before this part).
+- NOT yet done: none of this has run on the rig. Rebuild the Windows program
+  (./build_windows.sh) before the next session there.
+
+
+THE CAUSE OF "NO DATA SAVED" (fixed)
+------------------------------------
+acquire() in pyabr_gui.py stored the protocol's presentation mode ("freefield", "bic_...")
+in "mode", replacing its argument ("collect" or "test"). So Start Acquisition never set the
+run directory or the date of the file names, and the first save in update_ABR raised a
+TypeError: no data were saved. With PyQt6's default handling, an unhandled exception in a
+slot usually ends the program at once. The presentation mode is now presentation_mode.
+Introduced with the binaural/BIC changes; no test ran Start Acquisition through a save.
+New regression test: test_start_acquisition_makes_the_run_directory_and_saves.
+
+Calibrations: not explained by this. Possible causes found: with no RP2.1 in the hardware
+list (e.g. started with the test configuration), the Calibrate button silently uses
+SIMULATED hardware, which writes to a temporary folder (%TEMP%\pyabr3_mock_calibration);
+or the program had closed. The log now shows which (see below).
+
+
+PHASE F: find_runs AND THE NEW SAVE LAYOUT
+------------------------------------------
+src/pyabr3/readers/runs.py
+  - find_runs(run_directory): a folder <yyyy-mm-dd>-<Subject ID>_<NNN> is searched in all
+    of its non-hidden subfolders (protocol names vary: clickIO, tonepip, ...). subject is
+    the subject part of the ID (N030 from CBA_F_N030_p60_NT), or the whole ID (p572).
+  - find_subject_runs(datapath, subject_id): the runs of every run directory of a subject
+    (any date or serial; the ID must match exactly). Exported from pyabr3.readers.
+  - pyabr3 tonepip runs are found (one run per date, as for clicks).
+  - Old layout unchanged: whole-volume totals as before; find_files_for_subject output
+    identical on 631 subjects (its old format has no tonepip key; those runs are skipped).
+Still open: read_abr.py check_file matches folder names, so clickIO/tonepip folders are
+found but then skipped; read_pyabr3_series does not read tonepip; average_within_traces
+takes the stimulus name from the folder name.
+
+
+PHASE G1: THE RUN LOG (src/pyabr3/run_log.py, new)
+--------------------------------------------------
+- One log per start: <program folder>/logs/pyabr3_<yyyy-mm-dd>_<HH-MM-SS>.log (next to
+  PyABR3.exe in the Windows build), or ~/pyabr3_logs if that cannot be written. Absolute
+  paths; never deleted by the program. Each entry is written to the disk at once.
+- Started first in main.py (not for --selfcheck), and by the stand-alone calibration
+  program; closed at exit.
+- sys.excepthook and threading.excepthook log every uncaught exception with its traceback
+  (still printed to the console); faulthandler writes driver crashes to the same file.
+  Note: with a custom excepthook, PyQt6 no longer aborts on an exception in a slot.
+- maintainer_contact(config): the optional "maintainer_email" configuration entry.
+- add_exception_listener: lets the GUI hear of uncaught exceptions.
+logs/ was added to .gitignore by the user.
+
+
+PHASE G2: WHAT IS LOGGED
+------------------------
+- Startup: version, Python, platform, command line, folders; configuration file, hardware
+  required and found, rates, calibration file, data paths.
+- Start Acquisition: protocol and presentation mode, Subject ID, data path, run directory.
+  Test Acquisition: protocol, "nothing will be saved".
+- Each data file: full path and size. End of protocol or Stop: number of files and where.
+- Calibration window: RP2.1, or a WARNING for simulated hardware (temporary folder).
+- Each calibration run: start (measurement, hardware, speaker, microphone, output path,
+  folder), done/stopped/failed. Each .cal file: path and size (current and history copy).
+
+
+PHASE G3: ERRORS STOP THE ACQUISITION AND ARE EXPLAINED
+-------------------------------------------------------
+- presenter_thread.Presenter.run: caught only CircuitError, so any other exception ended
+  the loop silently (no message; signal_error never sent). Now logged with its traceback,
+  the run stopped, and the GUI told.
+- pyabr_gui.acquire is a wrapper over _acquire, which names its step (protocol, hardware,
+  files, acquisition); any exception is reported with the step. Refusals (no Subject ID,
+  unreachable level, ...) are shown as before and logged as warnings.
+- update_ABR: a failed save is reported, the acquisition stopped, False returned.
+- thread_error printed and quit the program; it now reports the error.
+- Uncaught exceptions anywhere reach report_error in the main thread (signal_uncaught).
+- src/pyabr3/error_report.py (new, no Qt): classify() sorts errors into
+    files     data folder, disk, file name (what to check: Data Path, disk, names)
+    hardware  devices, drivers, set-up (power, USB, other programs, configuration)
+    protocol  levels, protocol entries (correct, save as a new protocol)
+    program   anything else: "send the log file to the maintainer"
+  user_message() gives the error, the step, the advice, the log file, and maintainer_email.
+- show_error_once: only the first message of an acquisition is shown; later ones are
+  logged as "Not shown". Reset at the next Start or Test.
+- Calibration error messages give the log file.
+- The acquisition now saves the real record rate: record_frequency = self.sfin (it was
+  PS.trueFreq, never set, so files from 12/2024 hold None = 24414.0625 Hz). [done earlier
+  in the session; listed here for the rig rebuild]
+
+
+FILES ADDED / CHANGED IN THIS PART
+----------------------------------
+Added:   src/pyabr3/run_log.py, src/pyabr3/error_report.py,
+         tests/test_run_log.py, tests/test_error_report.py,
+         doc_tex/chapters/07_logs.tex
+Changed: main.py, src/pyabr3/pyabr_gui.py, src/pyabr3/presenter_thread.py,
+         src/pyabr3/calibration/calibration_gui.py, src/pyabr3/calibration/engine.py,
+         src/pyabr3/readers/runs.py, src/pyabr3/readers/__init__.py, src/pyabr3/read_abr.py,
+         tests/test_find_runs.py, tests/test_acquire_sweep.py, tests/test_calibration.py,
+         tests/test_readers_import.py, pyproject.toml (testpaths),
+         doc_tex/pyabr3_manual.tex, doc_tex/chapters/01, 02, 03, 06, doc_tex/figures_needed.md,
+         doc/api/acquisition.rst, README.md
+Not modified: config/, calfiles/, nidaq/, protocols/. No git commands were run by Claude and
+no files were deleted. (A test wrapper's mistake created a stray test/ folder with one log;
+the user deleted it.)
+
+
+DOCUMENTATION
+-------------
+- User manual: new chapter 7 "Logs and error messages" (where the logs are, what they
+  record, the four kinds of message and what to do, why only the first is shown, how to
+  send a log); maintainer_email in the configuration table; pointers from chapters 2 and 3.
+- Chapter 1 "Installing and starting" brought up to date after the restructure: the
+  program starts from any folder; python -m pyabr3.calibration.calibration_gui and
+  pyabr3.viewer.data_viewer (not src.*); the acquisition extra and pyabr3.readers; the ABR
+  circuit path ...\pyabr3\tdt_circuits\abrs_v3.rcx (fixed location, in find_hardware).
+- Chapter 6 and figures_needed.md: circuit figures name tdt_circuits/abrs_v3.rcx and
+  tdt_circuits/mic_record.rcx.
+- Sphinx: "Run log and error messages" section in doc/api/acquisition.rst.
+- README: uv install and run on Windows and macOS (make_env.bat/.sh noted as out of date:
+  Python 3.10/3.12 and setup.py); Logs section; data layouts handled by find_runs; ABR4
+  sample-rate rule; pyabr3.readers for analysis programs; module names updated.
+
+
+OPEN ITEMS (in addition to those of the previous section)
+---------------------------------------------------------
+1. Rebuild the Windows program and run a Start Acquisition on the rig; check the log.
+2. Add "maintainer_email" to config/abrs.cfg and abrs_test.cfg (by hand; config/ is off
+   limits for Claude).
+3. If calibrations again seem unsaved, look in the log for "SIMULATED hardware".
+4. read_abr.py analysis of the new layout (check_file folder names; tonepip series).
+5. make_env.bat and make_env.sh no longer work (Python 3.10/3.12, setup.py); remove or
+   update them.
+6. The ABR circuit is still loaded from a fixed path (pystim3.find_hardware); it could use
+   paths.TDT_CIRCUITS_DIR, as the calibration circuit does.
