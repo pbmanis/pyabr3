@@ -140,6 +140,11 @@ class ABRFileReader:
         (N017, N019, XD8; good to about 0.1%, against files that store 97656.25 Hz), and the
         record lengths (8192, 16384, 21504, 24576) are what the acquisition allocates at that
         rate. The interleaved files of 11/2024 store 97656.25 Hz, the rate they were recorded at.
+
+        Bug: a protocol delay under 1 ms makes the trim (delay - 1 ms) negative, and reading
+        stopped with numpy's "negative dimensions are not allowed". Fix: a warning first names
+        the file and the delay (2026-12-15); no current data have such a delay, and the trim is
+        unchanged.
         """
         with open(fn, "rb") as fh:
             d = pickle.load(fh)
@@ -152,6 +157,12 @@ class ABRFileReader:
             # print(d['record_frequency'], "Hz, delay: ", delay, "msec")
             if d['record_frequency'] is None:
                 d['record_frequency'] = 24414.0625  # default to 24.4 kHz
+            if delay < 1e-3:
+                CP.cprint(
+                    "r",
+                    f"{fn!s}: protocol delay {delay * 1e3:.3f} ms is under 1 ms; the record "
+                    "cannot start 1 ms before the stimulus and cannot be read",
+                )
             i_delay = int((delay - 1e-3) * d["record_frequency"])
             d["data"] = d["data"][i_delay:]
             d["data"] = np.append(d["data"], np.zeros(i_delay))
@@ -215,6 +226,9 @@ class ABRFileReader:
         click and the last click was dropped. The segments averaged now come from
         stimulus_segments, which skips segment 0 in files recorded before the fix and keeps
         the alternating polarities balanced (2026-12-15; tests/test_pyabr3_series.py).
+
+        Bug: the time base was np.linspace(0, n/fs, n), whose step is n/(n-1) x 1/fs (about 3 us
+        too long by 25 ms). Fix: np.arange(n) / fs, exactly one sample per 1/fs (2026-12-15).
         """
         stim_type = str(Path(fd).stem)
         # print("Stim type: ", stim_type)
@@ -239,7 +253,7 @@ class ABRFileReader:
             sample_rate = d["record_frequency"]
             if ndata == 0:
                 data = d["data"]
-                tb = np.linspace(0, len(data) / sample_rate, len(data))
+                tb = np.arange(len(data)) / sample_rate
                 stimuli = d.get("stimuli")  # stim_starts tells the stimulus timing
             else:
                 data += d["data"]
@@ -288,6 +302,9 @@ class ABRFileReader:
 
         Bug: dblist and freqlist were read with eval(), which runs whatever code a data file
         holds. Fix: they are read with parse_protocol_list (2026-12-09).
+
+        Bug: the time base was np.linspace(0, n/fs, n), whose step is n/(n-1) x 1/fs (about 3 us
+        too long by 25 ms). Fix: np.arange(n) / fs, exactly one sample per 1/fs (2026-12-15).
 
         Parameters
         ----------
@@ -349,7 +366,7 @@ class ABRFileReader:
         # first linspace to 100 kHz
         trdur = len(data) / d["record_frequency"]
         newrate = 1e5
-        tb = np.linspace(0, trdur, len(data))
+        tb = np.arange(len(data)) / d["record_frequency"]
         # f, ax = mpl.subplots(2,1)
         # ax[0].plot(tb, data)
 
