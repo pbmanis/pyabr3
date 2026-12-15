@@ -29,7 +29,7 @@ from typing import Callable
 import numpy as np
 import scipy.signal
 
-from pyabr3.readers.pyabr3_files import ABRFileReader
+from pyabr3.readers.pyabr3_files import ABRFileReader, stimulus_segments
 
 TRIAL_NAME = re.compile(r"^(?P<date>[^_]+)_(?P<stim>.+)_(?P<wave>\d+)_(?P<rep>\d+)\.p$")
 RESAMPLED_RATE = 1e5  # Hz; removes the drift of the RP2.1 clock against the stimulus
@@ -150,7 +150,14 @@ def _selected_waves(data: RunData, interleaved_set: int) -> list:
 
 
 def _responses_in_trace(data: RunData, wave: int, trace: np.ndarray, hpf, lpf) -> dict:
-    """The response to each level and frequency in one trace, as (dB, frequency): uV."""
+    """The response to each level and frequency in one trace, as (dB, frequency): uV.
+
+    Bug: click and tone pip traces were cut into nstim segments from the start, but clicks
+    were recorded one interval late (wave_generator.WaveGenerator.stimulus_starts), so
+    segment 0 held no click and the last click was dropped. The segments now come from
+    stimulus_segments (pyabr3/readers/pyabr3_files.py), as in average_within_traces
+    (2026-12-15; tests/test_viewer.py).
+    """
     stimuli = data.header["protocol"]["stimuli"]
     key = list(data.header["stimuli"])[wave]
     entry = data.header["stimuli"][key]
@@ -164,8 +171,12 @@ def _responses_in_trace(data: RunData, wave: int, trace: np.ndarray, hpf, lpf) -
             for db, fr, piece in zip(entry["dbspls"], entry["frequencies"], pieces)
         }
     one_response = int(stimuli["interval"] * RESAMPLED_RATE)
-    n_responses = int(stimuli["nstim"])
-    pieces = np.split(abr[: one_response * n_responses], n_responses)
+    # read_abr_file pads the end with the zeros of the trimmed delay; they hold no data
+    recorded = len(trace) / data.sample_rate - (float(stimuli["delay"]) - 1e-3)
+    first, count = stimulus_segments(
+        data.header["stimuli"], data.header["protocol"], int(recorded * RESAMPLED_RATE) // one_response
+    )
+    pieces = np.split(abr[first * one_response : (first + count) * one_response], count)
     _, db, fr = key
     return {(float(db), float(fr)): _to_microvolts(np.mean(pieces, axis=0))}
 

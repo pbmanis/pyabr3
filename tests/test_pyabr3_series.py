@@ -31,7 +31,7 @@ SUBJECT_DATA = {"Subject ID": "N999", "Age": "P30D", "Sex": "F", "Strain": "CBA"
 CODE = "__import__('sys').modules.setdefault('ran_protocol_code', 1)"
 
 
-def _write_p(path: Path, data: np.ndarray, stimuli: dict) -> None:
+def _write_p(path: Path, data: np.ndarray, stimuli: dict, wave_matrix: dict | None = None) -> None:
     stimuli = {"delay": 1e-3, "interval": PERIOD, "stimulus_period": PERIOD} | stimuli
     d = {
         "calibration": None,
@@ -40,6 +40,8 @@ def _write_p(path: Path, data: np.ndarray, stimuli: dict) -> None:
         "protocol": {"stimuli": stimuli, "recording": {}, "protocol": {}},
         "subject_data": SUBJECT_DATA,
     }
+    if wave_matrix is not None:  # the "stimuli" entry pyabr3 saves (its wave_matrix)
+        d["stimuli"] = wave_matrix
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as fh:
         pickle.dump(d, fh)
@@ -164,6 +166,78 @@ def test_click_series_with_a_level_missing_every_rep(tmp_path):
         read_pyabr3_series(folder, "2024-11-13")
 
 
+# click timing: bug fixed in wave_generator.WaveGenerator.stimulus_starts (2026-12-15)
+
+CLICK_DELAY = 3e-3  # s, as in clickIO.cfg
+ONE_MS = int(1e-3 * FS)  # the click is 1 ms into each segment once the record is trimmed
+PULSE = 20  # samples; wide enough that resampling to 100 kHz leaves the middle unchanged
+CLICK_AT = ONE_MS + PULSE // 2  # middle of the click, in the averaged response
+RESPONSE_AT = ONE_MS + ONE_MS // 2 + PULSE // 2  # middle of the response
+
+
+def _click_timing_file(folder: Path, nstim: int, old_timing: bool, n_in_record: int, alternate: bool) -> dict:
+    """One repetition of a click level: click k (polarity alternating if asked) is a pulse of
+    +-1 at its start, followed 0.5 ms later by a response of 1 of either polarity. With the
+    old timing click k starts at delay + (k + 1) * interval, and has no stim_starts saved.
+    Only the first n_in_record clicks are written into the record. Returns the protocol."""
+    starts = [CLICK_DELAY + (k + 1 if old_timing else k) * PERIOD for k in range(nstim)]
+    trace = np.zeros(int((starts[n_in_record - 1] + PERIOD) * FS) + 10)
+    for k, start in enumerate(starts[:n_in_record]):
+        i = int(round(start * FS))
+        trace[i : i + PULSE] = -1.0 if (alternate and k % 2 == 1) else 1.0
+        trace[i + ONE_MS // 2 : i + ONE_MS // 2 + PULSE] = 1.0
+    stimuli = {"dblist": [90.0], "freqlist": [], "nreps": 1, "nstim": nstim, "delay": CLICK_DELAY,
+               "alternate": alternate}  # fmt: skip
+    wave_matrix = None if old_timing else {("click", 90.0, 0): {"sound": {}, "stim_starts": starts}}
+    _write_p(folder / "2024-11-13_click_000_001.p", trace, stimuli, wave_matrix)
+    return {"stimuli": {"interval": PERIOD, "stimulus_period": PERIOD} | stimuli, "recording": {}}
+
+
+@pytest.mark.parametrize("old_timing", [True, False])
+def test_click_average_has_a_click_in_every_segment(tmp_path, old_timing):
+    # bug: click k was recorded at delay + (k + 1) * interval, so the average included an
+    # empty segment 0 (the click peak was (nstim - 1) / nstim of its size) and lost the last click
+    from pyabr3.readers.pyabr3_files import ABRFileReader
+
+    folder = tmp_path / "Click"
+    protocol = _click_timing_file(folder, nstim=4, old_timing=old_timing, n_in_record=4, alternate=False)
+
+    avg, tb, _ = ABRFileReader().average_within_traces(folder, 0, protocol, "2024-11-13")
+
+    assert len(avg) == NPTS and len(tb) == NPTS
+    assert avg[CLICK_AT] == pytest.approx(1.0)  # 0.75 with segment 0 empty
+    assert avg[RESPONSE_AT] == pytest.approx(1.0)
+    assert avg[ONE_MS // 2] == pytest.approx(0.0)
+
+
+def test_click_average_old_timing_keeps_polarities_balanced(tmp_path):
+    # files recorded before the fix: a record that holds only 3 of 4 clicks averages 2 of them,
+    # so condensation and rarefaction are averaged equally
+    from pyabr3.readers.pyabr3_files import ABRFileReader
+
+    folder = tmp_path / "Click"
+    protocol = _click_timing_file(folder, nstim=4, old_timing=True, n_in_record=3, alternate=True)
+
+    avg, _, _ = ABRFileReader().average_within_traces(folder, 0, protocol, "2024-11-13")
+
+    assert avg[CLICK_AT] == pytest.approx(0.0)  # +1 and -1: balanced (3 clicks would give 1/3)
+    assert avg[RESPONSE_AT] == pytest.approx(1.0)
+
+
+def test_stimulus_segments():
+    from pyabr3.readers.pyabr3_files import stimulus_segments
+
+    protocol = {"stimuli": {"nstim": 40, "alternate": True}}
+    new = {("click", 90.0, 0): {"sound": {}, "stim_starts": [0.003]}}
+    assert stimulus_segments(new, protocol, 47) == (0, 40)
+    assert stimulus_segments(None, protocol, 47) == (1, 40)  # clickIO: the record holds all 40
+    assert stimulus_segments({("click", 90.0, 0): {"sound": {}}}, protocol, 40) == (1, 38)  # 39 fit
+    protocol["stimuli"]["alternate"] = False
+    assert stimulus_segments(None, protocol, 40) == (1, 39)
+    with pytest.raises(ValueError):
+        stimulus_segments(None, protocol, 1)
+
+
 def test_interleaved_series_shape_order_and_index(tmp_path):
     folder = tmp_path / "Interleaved_plateau"
     _interleaved_run(folder, 0, [2, 3])  # rep 1 missing, as in N019 series 000
@@ -210,7 +284,7 @@ def test_series_index_must_fit_the_stimulus(tmp_path):
 @pytest.mark.parametrize(
     "folder, date, index, shape, levels",
     [
-        ("CBA_F_N003_p27_NT/Click", "2024-11-13", None, (4, 1, 2500), [30.0, 50.0, 70.0, 90.0]),
+        ("CBA_M_N004_p29_NT/Click", "2024-11-15", None, (17, 1, 2500), list(np.arange(10.0, 91.0, 5.0))),
         ("CBA_F_N019_p269_NT/Interleaved_plateau", "2025-03-19", 0, (9, 7, 1500), list(np.linspace(10.0, 90.0, 9))),
         ("CBA_M_N017_p572_NT/Interleaved_plateau_High", "2024-12-10", 0, (4, 7, 1000), [60.0, 70.0, 80.0, 90.0]),
     ],

@@ -140,9 +140,9 @@ REAL_SUBJECTS = {
         ("ABR4", "tone", "20230124-1207", "Tone", 15),
         ("ABR4", "tone", "20230124-1238", "Tone", 15),
     ],
-    "Reggie_CBA_Age/CBA_F_N003_p27_NT": [
-        ("pyabr3", "click", "2024-11-13", "Click", 80),
-        ("pyabr3", "interleaved_plateau", "2024-11-13_000", "Interleaved_plateau", 500),
+    "Reggie_CBA_Age/CBA_M_N004_p29_NT": [  # N003 is excluded from the analysis
+        ("pyabr3", "click", "2024-11-15", "Click", 340),
+        ("pyabr3", "interleaved_plateau", "2024-11-15_000", "Interleaved_plateau", 512),
     ],
     "Reggie_CBA_Age/CBA_F_N019_p269_NT": [
         ("ABR4", "click", "20250319-1222", "Click", 4),

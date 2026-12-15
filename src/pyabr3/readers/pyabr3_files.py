@@ -79,6 +79,41 @@ def parse_protocol_list(value: str | list | tuple | np.ndarray) -> list[float]:
         raise ValueError(f"not an accepted protocol list: {value!r} ({err})") from None
 
 
+def has_stim_starts(stimuli) -> bool:
+    """True if a file's "stimuli" (the wave_matrix of the acquisition) saved the stimulus
+    start times, as files recorded from 2026-12-15 do (wave_generator.stimulus_starts)."""
+    return isinstance(stimuli, dict) and any(
+        isinstance(entry, dict) and "stim_starts" in entry for entry in stimuli.values()
+    )
+
+
+def stimulus_segments(stimuli, protocol: dict, n_segments: int) -> tuple[int, int]:
+    """Return (first, count): the interval-long segments of a click or tone pip record
+    that hold a stimulus, once read_abr_file has trimmed it to start 1 ms before delay.
+
+    stimuli is the "stimuli" entry of a file of the run (None if it has none), and
+    n_segments the number of whole segments in the record.
+
+    Files with stim_starts have stimulus k in segment k: (0, nstim). Files without it were
+    recorded with stimulus k at delay + (k + 1) * interval (bug fixed in
+    wave_generator.WaveGenerator.stimulus_starts), so segment 0 is empty and stimulus k is
+    in segment k + 1. For these the segments are 1..nstim, those that fit in the record,
+    and with alternating polarity an odd count drops its last segment, so condensation and
+    rarefaction are averaged equally. Used by average_within_traces and
+    pyabr3/viewer/abr_files.py.
+    """
+    nstim = int(protocol["stimuli"]["nstim"])
+    if has_stim_starts(stimuli):
+        first, count = 0, min(nstim, n_segments)
+    else:
+        first, count = 1, min(nstim, n_segments - 1)
+        if protocol["stimuli"].get("alternate", False) and count % 2 == 1:
+            count -= 1
+    if count < 1:
+        raise ValueError(f"The record holds no complete stimulus segment ({n_segments} segments)")
+    return first, count
+
+
 class ABRFileReader:
     def __init__(self):
         self.caldata = None
@@ -174,6 +209,12 @@ class ABRFileReader:
         repetition. Fix: the sum starts with the first file found (as in
         average_across_traces), and FileNotFoundError is raised when no repetition is found
         (2026-12-10; tests/test_pyabr3_series.py).
+
+        Bug: the record was cut into nstim segments from the start, but clicks were recorded
+        one interval late (wave_generator.WaveGenerator.stimulus_starts), so segment 0 held no
+        click and the last click was dropped. The segments averaged now come from
+        stimulus_segments, which skips segment 0 in files recorded before the fix and keeps
+        the alternating polarities balanced (2026-12-15; tests/test_pyabr3_series.py).
         """
         stim_type = str(Path(fd).stem)
         # print("Stim type: ", stim_type)
@@ -199,6 +240,7 @@ class ABRFileReader:
             if ndata == 0:
                 data = d["data"]
                 tb = np.linspace(0, len(data) / sample_rate, len(data))
+                stimuli = d.get("stimuli")  # stim_starts tells the stimulus timing
             else:
                 data += d["data"]
             ndata += 1
@@ -227,10 +269,12 @@ class ABRFileReader:
         tb100 = np.arange(0, trdur, 1.0 / newrate)
 
         one_response = int(interstim_interval * newrate)  # interstimulus interval
-        arraylen = one_response * protocol["stimuli"]["nstim"]
 
         abr = np.interp(tb100, tb, data)
-        sub_array = np.split(abr[:arraylen], protocol["stimuli"]["nstim"])
+        # read_abr_file pads the end with the zeros of the trimmed delay; they hold no data
+        recorded = trdur - (float(protocol["stimuli"]["delay"]) - 1e-3)
+        first, count = stimulus_segments(stimuli, protocol, int(recorded * newrate) // one_response)
+        sub_array = np.split(abr[first * one_response : (first + count) * one_response], count)
         sub_array = np.mean(sub_array, axis=0)
         tb100 = tb100[:one_response]
         return sub_array, tb100, newrate

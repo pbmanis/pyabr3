@@ -136,6 +136,32 @@ class WaveGenerator:
             dbspl = dbspl_nominal + 0.
         return dbspl, attenuator
 
+    def stimulus_starts(self) -> list:
+        """Start times (s) of the nstim clicks or tone pips of a sweep: the first at delay,
+        then one every interval, as in _make_bic_sequential.
+
+        Bug: the starts were np.cumsum(ones(nstim) * interval) + delay, so stimulus k began
+        at delay + (k + 1) * interval: nothing at delay, and the analysis (which cuts the
+        record into interval segments from 1 ms before delay) averaged one empty segment and
+        dropped the last stimulus. The starts are now delay + k * interval, and are saved
+        with the stimulus ("stim_starts") so files recorded before the fix can be told apart
+        (pyabr3/readers/pyabr3_files.py, pyabr3/viewer/abr_files.py). 2026-12-15.
+        """
+        stim = self.protocol["stimuli"]
+        nstim = int(stim["nstim"])
+        interval = float(stim["interval"])
+        delay = float(stim["delay"])
+        if nstim < 1:
+            raise ValueError("nstim must be at least 1")
+        starts = [delay + k * interval for k in range(nstim)]
+        last_end = starts[-1] + float(stim["stimulus_duration"])
+        if last_end > float(stim["wave_duration"]):
+            raise ValueError(
+                f"The last stimulus ({last_end:g} s) does not fit in "
+                f"wave_duration ({float(stim['wave_duration']):g} s)"
+            )
+        return starts
+
     def make_waveforms(self, wavetype: str, dbspls=None, frequencies=None):
         """
         Generate all the waveforms we will need for this protocol.
@@ -184,13 +210,9 @@ class WaveGenerator:
                 # every collection epoch is for one SPL level
                 freqs = [0] * len(dbspls)  # set to all zeros
                 attenuator = 0.0 # additional attenuation in wave key
-                starts = np.cumsum(
-                    np.ones(self.protocol["stimuli"]["nstim"])
-                    * self.protocol["stimuli"]["interval"]
-                )
+                starts = self.stimulus_starts()  # first click at delay (see stimulus_starts)
                 wave = None
 
-                starts += self.protocol["stimuli"]["delay"]
                 for i, db in enumerate(dbspls):
                     if wave is None:  # only compute once, for the reference level.
                         wave = sound.ClickTrain(
@@ -210,6 +232,7 @@ class WaveGenerator:
                         "sound": click_waveform,
                         "rate": self.sfout,
                         "attenuation": [attenuator],
+                        "stim_starts": starts,
                     }
                     self.wave_time = wave.time
                 self.nwaves = len(dbspls)
@@ -219,11 +242,7 @@ class WaveGenerator:
                 # attenuated with the attenuator
                 # every collection epoch is for one frequency and SPL combination
                 self.check_tone_levels(frequencies, dbspls)
-                starts = np.cumsum(
-                    np.ones(self.protocol["stimuli"]["nstim"])
-                    * self.protocol["stimuli"]["interval"]
-                )
-                starts += self.protocol["stimuli"]["delay"]
+                starts = self.stimulus_starts()  # first pip at delay (see stimulus_starts)
                 # print("tonepip ", frequency, dbspl)
                 dbref = 94.0
                 for j, frequency in enumerate(frequencies):
@@ -251,6 +270,7 @@ class WaveGenerator:
                             "sound": tone_waveform,
                             "rate": self.sfout,
                             "attenuation": [attenuator[0]],
+                            "stim_starts": starts,
                         }
                         self.wave_time = wave.time
                 self.nwaves = len(dbspls) * len(frequencies)
