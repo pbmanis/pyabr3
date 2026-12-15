@@ -299,6 +299,9 @@ class ABR4Reader:
         -------
         _type_
             _description_
+
+        Bug: the time base was np.linspace(0, n/fs, n), whose step is n/(n-1) x 1/fs (about 3 us
+        too long by 25 ms). Fix: np.arange(n) / fs, exactly one sample per 1/fs (2026-12-15).
         """
 
         directory = Path(datapath, subject, subdir)
@@ -437,7 +440,7 @@ class ABR4Reader:
             return None, None
         self.dblist = spls
         avg = self.abr4_average()
-        tb = np.linspace(0, data.shape[1] * (1.0 / self.sample_freq), data.shape[1])
+        tb = np.arange(data.shape[1]) / self.sample_freq
         return avg, tb
 
     def abr4_average(self):
@@ -486,6 +489,8 @@ class ABR4Reader:
         The files are read, and the fixes made, by read_pn_pair; get_clicks puts the levels
         in its own order (the reverse of the file) and folds the responses if asked.
         Tested in tests/test_read_abr4.py.
+        4. The time base was np.linspace(0, n/fs, n), whose step is n/(n-1) x 1/fs (about 3 us
+           too long by 25 ms). Fix: np.arange(n) / fs, exactly one sample per 1/fs (2026-12-15).
         """
         # do a quick check to see if there are subdirectories for tones and clicks:
         # print("subdir: ", subdir)
@@ -532,7 +537,7 @@ class ABR4Reader:
         averaged = read_pn_pair(pos_file, neg_file, spllist)
         nlevels, npoints = averaged.shape
         self.sample_freq = sample_freq
-        tb = np.linspace(0, npoints * (1.0 / self.sample_freq), npoints)
+        tb = np.arange(npoints) / self.sample_freq
 
         npoints = tb.shape[0]
         n2 = int(npoints / 2)
