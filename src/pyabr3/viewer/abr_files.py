@@ -124,6 +124,11 @@ def load_run(path: Path, progress: Callable | None = None) -> RunData:
 
 
 def _filter_and_resample(data: np.ndarray, sample_rate: float, hpf, lpf) -> np.ndarray:
+    """Filter a record and resample it to RESAMPLED_RATE, as the readers do.
+
+    Bug: the record's time base was np.linspace(0, n/fs, n), whose step is n/(n-1) x 1/fs.
+    Fix: np.arange(n) / fs, as in readers/pyabr3_files.py (2026-12-15).
+    """
     filtered = data
     if hpf is not None:
         filtered = ANALYZER.FILT.SignalFilter_HPFButter(
@@ -134,7 +139,7 @@ def _filter_and_resample(data: np.ndarray, sample_rate: float, hpf, lpf) -> np.n
             filtered, lpf, sample_rate, NPole=4, bidir=True
         )
     duration = len(filtered) / sample_rate
-    t_original = np.linspace(0, duration, len(filtered))
+    t_original = np.arange(len(filtered)) / sample_rate
     return np.interp(np.arange(0, duration, 1.0 / RESAMPLED_RATE), t_original, filtered)
 
 
