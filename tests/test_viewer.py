@@ -617,8 +617,8 @@ def test_pyabr3_opens_the_viewer_and_shows_the_file_dialog(qapp, monkeypatch):
 
 
 def test_version_comes_from_the_package():
-    """The installed package's version is the one in src/pyabr3/__init__.py
-    ([tool.pdm.version] in pyproject.toml), so it is not repeated here."""
+    """The installed package's version (set only in pyproject.toml) is __version__, so it is
+    not repeated here."""
     from importlib.metadata import version
 
     import pyabr3

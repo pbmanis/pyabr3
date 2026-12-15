@@ -228,3 +228,18 @@ def test_get_clicks_fold_averages_the_halves(tmp_path: Path, polarities: tuple) 
     pair: np.ndarray = read_pn_pair(Path(tmp_path, RUN["p"]), Path(tmp_path, RUN["n"]), LEVELS)
     n2: int = NPTS // 2
     assert np.allclose(waves[:, 0, :], ((pair[:, :n2] + pair[:, n2:]) / 2.0)[::-1])
+
+
+def test_get_clicks_time_base_is_one_sample_per_period(tmp_path: Path, polarities: tuple) -> None:
+    """The time base starts at 0 and steps exactly 1/fs (no linspace stretch)."""
+    pos, neg = polarities
+    Path(tmp_path, RUN["SPL"]).write_text(
+        "\r".join(f"{lv:.0f}" for lv in LEVELS) + "\r", encoding="ascii"
+    )
+    _write_wave_file(Path(tmp_path, RUN["p"]), pos, False)
+    _write_wave_file(Path(tmp_path, RUN["n"]), neg, False)
+    _waves, tb = ABR4Reader().get_clicks(
+        Path(tmp_path), subject="", subdir="", run=RUN, sample_freq=SAMPLE_FREQ
+    )
+    assert tb[0] == 0.0
+    assert np.allclose(np.diff(tb), 1.0 / SAMPLE_FREQ, rtol=0.0, atol=1e-15)
