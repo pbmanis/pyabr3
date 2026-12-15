@@ -28,7 +28,7 @@ import threading
 from pathlib import Path
 from typing import TextIO
 
-from pyabr3 import __version__
+from pyabr3.version import get_version_string
 from pyabr3.paths import ROOT
 
 LOGGER_NAME = "pyabr3"
@@ -163,7 +163,7 @@ def start_logging(directories: list[Path] | None = None) -> Path | None:
     _previous_excepthook, sys.excepthook = sys.excepthook, _excepthook
     _previous_thread_excepthook, threading.excepthook = threading.excepthook, _thread_excepthook
 
-    log.info(f"pyabr3 {__version__} started; log file {_log_path!s}")
+    log.info(f"pyabr3 {get_version_string()} started; log file {_log_path!s}")
     log.info(f"Python {sys.version.split()[0]} on {platform.platform()}; executable {sys.executable}")
     log.info(f"Command line: {sys.argv!r}; working folder {os.getcwd()}; program folder {ROOT!s}")
     log.info(f"Built program (frozen): {getattr(sys, 'frozen', False)}")

@@ -28,6 +28,7 @@ from pylibrary.tools import cprint as CP
 from pyabr3 import run_log
 from pyabr3.calibration import calc, engine
 from pyabr3.paths import CONFIG_DIR
+from pyabr3.version import get_version_string
 from pyabr3.calibration.cal_display import (
     COLOR_BANDPASS,
     COLOR_MEASURED,
@@ -110,7 +111,7 @@ class CalibrationWindow(QtWidgets.QMainWindow):
         self.worker = None
         self.current_cmd = None
         self.panels: dict = {}
-        self.setWindowTitle(f"ABR Calibration - {self.hw.description:s}")
+        self.setWindowTitle(f"ABR Calibration {get_version_string()} - {self.hw.description:s}")
         self.setGeometry(150, 80, 1300, 900)
         self.build_gui()
         self.apply_speaker_preset(self.ptreedata.child("Setup", "Speaker").value())

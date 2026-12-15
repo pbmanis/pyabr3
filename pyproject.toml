@@ -1,6 +1,8 @@
 [project]
 name = "pyabr3"
-dynamic = ["version"]  # from __version__ in src/pyabr3/__init__.py
+# the only place the version is set: YYYY.M.D.patch (patch: the commits on that date);
+# the code reads it from the installed package (src/pyabr3/version.py)
+version = "2026.12.15.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13,<3.14"
@@ -59,10 +61,6 @@ requires = ["pdm-backend"]
 build-backend = "pdm.backend"
 
 
-[tool.pdm.version]
-source = "file"
-path = "src/pyabr3/__init__.py"
-
 [tool.pytest.ini_options]
 minversion = "8.0"
 # --confcutdir: the __init__.py in the directory above this repository cannot be imported
@@ -88,14 +86,15 @@ testpaths = [
     "tests/test_pyabr3_series.py",
     "tests/test_run_log.py",
     "tests/test_error_report.py",
+    "tests/test_version.py",
     ]
 
 
 [tool.uv]
-# The version is read from src/pyabr3/__init__.py when the package is built, so uv must
-# reinstall pyabr3 when that file changes, or the installed version stays old
+# The installed version comes from pyproject.toml, so uv must reinstall pyabr3 when that file
+# changes, or the installed version stays old
 # (tests/test_viewer.py::test_version_comes_from_the_package).
-cache-keys = [{ file = "pyproject.toml" }, { file = "src/pyabr3/__init__.py" }]
+cache-keys = [{ file = "pyproject.toml" }]
 
 [tool.uv.sources]
 tdtpy = { path = "tdtpy", editable = true }

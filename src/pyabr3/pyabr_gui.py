@@ -28,6 +28,7 @@ from pyqtgraph.Qt.QtCore import QObject, pyqtSignal, pyqtSlot
 
 from pyabr3 import convert_nested_ordered_dict
 from pyabr3.paths import CALFILES_DIR, CONFIG_DIR, PROTOCOLS_DIR, ROOT
+from pyabr3.version import get_version_string
 from pyabr3 import presenter_thread as presenter_thread
 from pyabr3 import protocol_reader as protocol_reader
 from pyabr3 import pystim3 as pystim3
@@ -204,7 +205,7 @@ class PyABR(QtCore.QObject):
         self.dockArea.addDock(self.Dock_BIC, "below", self.Dock_Calibration)
         self.bic_panel = bic_viewer.BICPanel(start_dir=self.bic_start_dir)
         self.Dock_BIC.addWidget(self.bic_panel)
-        self.win.setWindowTitle("ABR Acquistion")
+        self.win.setWindowTitle(f"ABR Acquisition {get_version_string()}")
         self.win.setGeometry(100, 100, 1200, 1000)
         help_menu = self.win.menuBar().addMenu("Help")
         manual_action = help_menu.addAction("pyabr3 User Manual")

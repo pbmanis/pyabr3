@@ -453,3 +453,18 @@ def test_read_and_average_applies_the_low_pass_to_interleaved_runs(tmp_path):
 
     assert np.array_equal(waves, expected)
     assert not np.allclose(waves, unfiltered)
+
+
+def test_read_abr_file_warns_for_a_delay_under_1_ms(tmp_path, capsys):
+    """A protocol delay under 1 ms is reported before the read fails (the record cannot
+    start 1 ms before the stimulus)."""
+    from pyabr3.readers.pyabr3_files import ABRFileReader
+
+    path = tmp_path / "2024-11-13_click_000_001.p"
+    _write_p(path, np.zeros(NPTS * 3), {"delay": 0.5e-3})
+    with pytest.raises(ValueError):
+        ABRFileReader().read_abr_file(path)
+    assert "under 1 ms" in capsys.readouterr().out
+    _write_p(path, np.zeros(NPTS * 3), {"delay": 3e-3})
+    ABRFileReader().read_abr_file(path)
+    assert "under 1 ms" not in capsys.readouterr().out

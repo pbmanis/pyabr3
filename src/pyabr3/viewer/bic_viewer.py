@@ -19,6 +19,7 @@ from typing import Callable
 import pyqtgraph as pg
 from pyqtgraph.Qt import QtCore, QtWidgets
 
+from pyabr3.version import get_version_string
 from pyabr3.viewer import bic_files
 from pyabr3.viewer.data_viewer import FILTER_DEFAULTS
 
@@ -228,7 +229,7 @@ def main():
     app = pg.mkQApp("BIC viewer")
     app.setStyle("fusion")
     panel = BICPanel()
-    panel.setWindowTitle("BIC viewer")
+    panel.setWindowTitle(f"BIC viewer {get_version_string()}")
     panel.resize(1000, 700)
     panel.show()
     if len(sys.argv) > 1:

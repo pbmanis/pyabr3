@@ -24,6 +24,7 @@ from pyqtgraph.Qt import QtCore, QtWidgets
 from pyqtgraph.Qt.QtCore import pyqtSignal
 from pylibrary.tools import cprint as CP
 
+from pyabr3.version import get_version_string
 from pyabr3.viewer import abr_files
 
 COLOR_RESPONSE = "#5AA9FF"
@@ -114,7 +115,7 @@ class DataViewer(QtWidgets.QMainWindow):
         self.responses = None
         self.frequency_labels: dict = {}
         self.updating = False  # True while the program itself sets parameters
-        self.setWindowTitle("ABR Data Viewer")
+        self.setWindowTitle(f"ABR Data Viewer {get_version_string()}")
         self.setGeometry(120, 60, 1250, 900)
         self.build_gui()
         self.ptreedata.sigTreeStateChanged.connect(self.command_dispatcher)

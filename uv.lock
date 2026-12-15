@@ -667,6 +667,7 @@ wheels = [
 
 [[package]]
 name = "pyabr3"
+version = "2026.12.15.0"
 source = { editable = "." }
 dependencies = [
     { name = "kneed" },
