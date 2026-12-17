@@ -271,3 +271,6 @@ doc_tex/pyabr3_manual.fls
 archived/pyabr3.py
 archived/PySounds.py
 archived/PySounds.py
+abr_core_data/*
+abr_results/*
+
